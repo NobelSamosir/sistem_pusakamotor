@@ -31,6 +31,9 @@ export default function Motors() {
           <>
             <Table
               columns={[
+                { key: 'photo', label: 'Foto', render: (r) => (r.photo_url
+                  ? <img src={r.photo_url} alt="" loading="lazy" className="h-12 w-16 rounded object-cover" />
+                  : <div className="flex h-12 w-16 items-center justify-center rounded bg-slate-100 text-[10px] text-slate-400">Tanpa foto</div>) },
                 { key: 'vehicle_code', label: 'Kode', render: (r) => <Link to={`/motor/${r.id}`} className="font-medium text-teal-700">{r.vehicle_code}</Link> },
                 { key: 'unit', label: 'Unit', render: (r) => `${r.brand} ${r.model} ${r.year}` },
                 { key: 'frame_number', label: 'Nomor rangka' },

@@ -10,7 +10,7 @@ pusaka-motor/
 │   ├── main.py
 │   ├── test_vario.py
 │   ├── requirements.txt
-│   └── models/   taruh xgb_skenario_b.joblib dan metadata.json di sini
+│   └── models/   preprocessor.joblib, xgb_booster.json, xgb_skenario_b.joblib, metadata.json
 └── notebooks/    sel ekspor untuk Colab
 ```
 
@@ -35,11 +35,13 @@ pusaka-motor/
 
 ### 3. Ekspor model dari Colab
 
-1. Buka `Uji ML.ipynb`, buat sel baru tepat di bawah sel training `model_terbaik = Pipeline([...])`.
-2. Salin isi `notebooks/sel_ekspor_model_colab.py` ke sel itu, jalankan.
-3. Pastikan output: data uji 2359, MAE 2597925, prediksi Vario 19777670, jumlah fitur 17.
-4. Dua file terunduh: `xgb_skenario_b.joblib` dan `metadata.json`. Pindahkan ke `ml-service/models/`.
-5. (Disarankan) Jalankan `notebooks/sel_ekspor_mileage_cleaning.py` di notebook cleaning, simpan `mileage_map.json` di `ml-service/models/` juga.
+Model aktif: XGBoost skenario B versi 2.0, dilatih dengan `dataset_pelatihan_final_v3.csv` (10.611 data).
+
+1. Buka `ujiml2.ipynb` di Colab dan jalankan semua sel.
+2. Buat sel baru di paling bawah, salin isi `notebooks/sel_ekspor_model_colab_v3.py`, lalu jalankan.
+3. Pastikan output: MAE 2467989, R2 0.8586, prediksi Vario 19905586, dan "Cek format terpisah" sama dengan prediksi Vario.
+4. Empat file terunduh: `preprocessor.joblib`, `xgb_booster.json`, `xgb_skenario_b.joblib`, `metadata.json`. Pindahkan ke `ml-service/models/` (timpa file lama).
+5. Perbarui tabel `ml_models` di database: `php artisan db:seed --class=MlModelSeeder`, lalu `php artisan cache:clear`.
 
 ### 4. Jalankan layanan model
 
@@ -67,6 +69,6 @@ cd pusaka-motor\ml-service
 python test_vario.py
 ```
 
-Hasil yang benar: `LULUS`, prediksi Rp19.777.670, range Rp17.179.745 sampai Rp22.375.595.
+Hasil yang benar: `LULUS`, prediksi Rp19.905.586 (selisih pembulatan sampai Rp10 masih wajar), range Rp17.437.597 sampai Rp22.373.575.
 Buka juga http://127.0.0.1:8001/docs untuk mencoba endpoint lewat browser.
 Screenshot hasil ini bisa langsung dipakai di Bab 4.2.3.

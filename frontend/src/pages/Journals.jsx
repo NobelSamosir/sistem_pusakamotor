@@ -6,9 +6,9 @@ import { RowActions, useSave } from '../components/confirm'
 import { Alert, Button, Card, Input, Loading, MoneyInput, PageHeader, Pagination, useFlash } from '../components/ui'
 
 const ref = {
-  purchase: 'Pembelian', vehicle_cost: 'Biaya kendaraan', sale: 'Penjualan', operating_expense: 'Beban', manual: 'Setoran modal',
+  purchase: 'Pembelian', vehicle_cost: 'Biaya kendaraan', vehicle_cost_batch: 'Biaya kendaraan', sale: 'Penjualan', operating_expense: 'Beban', manual: 'Setoran modal',
   prive: 'Prive', leasing_disbursement: 'Pencairan leasing', leasing_commission: 'Komisi leasing', deposit: 'Uang muka',
-  supply_purchase: 'Pembelian perlengkapan', document_service: 'Pendapatan lain',
+  supply_purchase: 'Pembelian perlengkapan', supply_count: 'Hitung fisik perlengkapan', document_service: 'Pendapatan lain',
 }
 
 export default function Journals() {
@@ -105,7 +105,6 @@ export default function Journals() {
         </Card>
       )}
       <Card title="Daftar jurnal" className="mt-6">
-        <p className="mb-3 text-xs text-slate-500">Jurnal dari transaksi (pembelian, penjualan, biaya, dan lainnya) diubah atau dihapus lewat halaman transaksinya, supaya data dan jurnal tetap sama. Setoran modal dan prive bisa diubah di sini.</p>
         <div className="mb-4 flex gap-3">
           <Input label="Dari" type="date" value={from} onChange={(e) => { setFrom(e.target.value); setPage(1) }} />
           <Input label="Sampai" type="date" value={to} onChange={(e) => { setTo(e.target.value); setPage(1) }} />

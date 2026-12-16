@@ -23,6 +23,22 @@ class Motorcycle extends Model
         'color', 'condition_notes', 'status',
     ];
 
+    protected $appends = ['photo_url'];
+
+    protected static function booted(): void
+    {
+        // Foto ikut dihapus bila data motor dihapus (misalnya pembelian dibatalkan)
+        static::deleted(fn (Motorcycle $m) => app(\App\Services\MediaService::class)->remove($m->getAttributes()['photo_path'] ?? null));
+    }
+
+    /** Alamat foto motor, dipakai langsung di tag <img>. */
+    public function getPhotoUrlAttribute(): ?string
+    {
+        $path = $this->getAttributes()['photo_path'] ?? null;
+
+        return $path ? '/api/media/motor/'.$this->getAttributes()['id'].'?v='.substr(md5($path), 0, 8) : null;
+    }
+
     protected function casts(): array
     {
         return [

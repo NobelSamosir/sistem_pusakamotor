@@ -14,9 +14,9 @@ use Illuminate\Support\Facades\DB;
 
 /**
  * Pembelian unit: simpan motor + pembelian + jurnal (Dr Persediaan / Cr Kas)
- * dalam SATU transaksi database. Jurnal sebesar uang yang benar-benar dibayar ke penjual;
- * selisih dengan harga kesepakatan (pajak, perbaikan) dicatat sebagai Biaya Kendaraan
- * masuk HPP saat showroom membayarnya.
+ * dalam SATU transaksi database. Pembelian cukup satu harga, yaitu uang yang dibayar
+ * ke penjual. Biaya pajak atau perbaikan dicatat lewat Biaya Kendaraan saat dibayar
+ * (masuk HPP). Kolom agreed_price dan deduction_notes hanya tersisa untuk data lama.
  */
 class PurchaseService
 {
@@ -25,7 +25,7 @@ class PurchaseService
     /**
      * @param array $motor    data motorcycles (frame_number, engine_number, brand, model, year, ...)
      * @param array $purchase supplier_id, purchase_date (Y-m-d), purchase_price (yang dibayar ke penjual),
-     *                        agreed_price? (harga kesepakatan), deduction_notes? (rincian potongan), payment_method?, notes?
+     *                        payment_method?, notes?
      */
     public function create(array $motor, array $purchase, ?int $userId = null, ?int $recommendationId = null): Purchase
     {
@@ -41,12 +41,8 @@ class PurchaseService
         if (! Money::of($purchase['purchase_price'] ?? 0)->isPositive()) {
             throw new BusinessRuleException('Harga beli harus lebih dari 0.');
         }
-        $agreed = isset($purchase['agreed_price']) && $purchase['agreed_price'] !== '' ? Money::of($purchase['agreed_price']) : null;
-        if ($agreed && $agreed->isLessThan(Money::of($purchase['purchase_price']))) {
-            throw new BusinessRuleException('Harga kesepakatan tidak boleh lebih kecil dari uang yang dibayar ke penjual.');
-        }
 
-        return DB::transaction(function () use ($motor, $purchase, $userId, $recommendationId, $agreed) {
+        return DB::transaction(function () use ($motor, $purchase, $userId, $recommendationId) {
             $date = $purchase['purchase_date'];
 
             $motorcycle = Motorcycle::create($motor + [
@@ -61,8 +57,6 @@ class PurchaseService
                 'user_id' => $userId,
                 'purchase_date' => $date,
                 'purchase_price' => Money::str(Money::of($purchase['purchase_price'])),
-                'agreed_price' => $agreed ? Money::str($agreed) : null,
-                'deduction_notes' => $purchase['deduction_notes'] ?? null,
                 'payment_method' => $purchase['payment_method'] ?? 'tunai',
                 'notes' => $purchase['notes'] ?? null,
             ]);
@@ -94,7 +88,7 @@ class PurchaseService
     }
 
     /**
-     * Ubah data pembelian (penjual, tanggal, harga, potongan, catatan). Karakteristik motor
+     * Ubah data pembelian (penjual, tanggal, harga beli, catatan). Karakteristik motor
      * diubah lewat data motor. Jurnal pembelian dihapus lalu dibuat ulang dengan angka baru.
      */
     public function update(Purchase $record, array $purchase, ?int $userId = null): Purchase
@@ -106,18 +100,14 @@ class PurchaseService
         if (! Money::of($purchase['purchase_price'] ?? 0)->isPositive()) {
             throw new BusinessRuleException('Harga beli harus lebih dari 0.');
         }
-        $agreed = isset($purchase['agreed_price']) && $purchase['agreed_price'] !== '' ? Money::of($purchase['agreed_price']) : null;
-        if ($agreed && $agreed->isLessThan(Money::of($purchase['purchase_price']))) {
-            throw new BusinessRuleException('Harga kesepakatan tidak boleh lebih kecil dari uang yang dibayar ke penjual.');
-        }
 
-        return DB::transaction(function () use ($record, $purchase, $agreed, $motorcycle, $userId) {
+        return DB::transaction(function () use ($record, $purchase, $motorcycle, $userId) {
             $record->update([
                 'supplier_id' => $purchase['supplier_id'],
                 'purchase_date' => $purchase['purchase_date'],
                 'purchase_price' => Money::str(Money::of($purchase['purchase_price'])),
-                'agreed_price' => $agreed ? Money::str($agreed) : null,
-                'deduction_notes' => $purchase['deduction_notes'] ?? null,
+                'agreed_price' => null,
+                'deduction_notes' => null,
                 'payment_method' => $purchase['payment_method'] ?? $record->payment_method,
                 'notes' => $purchase['notes'] ?? null,
             ]);

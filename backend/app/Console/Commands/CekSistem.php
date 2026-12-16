@@ -40,7 +40,9 @@ class CekSistem extends Command
             'journal_lines' => 'Baris jurnal', 'price_predictions' => 'Prediksi harga',
             'price_recommendations' => 'Rekomendasi DSS',
             'customer_deposits' => 'Uang muka pelanggan',
-            'supply_purchases' => 'Pembelian perlengkapan', 'document_services' => 'Jasa lain (surat, pinjaman)',
+            'supply_purchases' => 'Pembelian perlengkapan', 'supply_usages' => 'Pemakaian perlengkapan',
+            'supply_counts' => 'Hitung fisik perlengkapan', 'vehicle_cost_batches' => 'Biaya kendaraan (kelompok)',
+            'master_options' => 'Data master (dropdown)', 'document_services' => 'Jasa lain (surat, pinjaman)',
         ];
         $rows = [];
         foreach ($tabel as $t => $label) {
@@ -70,7 +72,7 @@ class CekSistem extends Command
         // Daftar kesiapan data awal
         $cek = [
             ['Akun login pemilik', DB::table('users')->where('is_active', true)->exists()],
-            ['12 akun (6 akun Tabel 3.8 + 6 akun perluasan)', Account::count() >= 12],
+            [count(Account::CORE).' akun inti tersedia (6 akun Tabel 3.8 + akun perluasan)', Account::whereIn('account_code', Account::CORE)->count() === count(Account::CORE)],
             ['Model ML aktif', (bool) MlModel::active()],
             ['Setoran modal awal sudah dicatat', DB::table('journal_entries')->where('reference_type', 'manual')->exists()],
             ['Saldo kas tidak minus', (float) $b['assets']['cash'] >= 0],

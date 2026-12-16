@@ -50,7 +50,8 @@ return [
     |
     */
 
-    'expiration' => null,
+    // Batas aman: token login berlaku paling lama 12 jam (720 menit), lalu harus masuk ulang
+    'expiration' => env('SANCTUM_EXPIRATION', 720),
 
     /*
     |--------------------------------------------------------------------------

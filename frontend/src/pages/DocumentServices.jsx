@@ -3,12 +3,15 @@ import api, { errorMessage } from '../lib/api'
 import useFetch from '../lib/useFetch'
 import { rupiah, tanggal, today } from '../lib/format'
 import IdentityFields, { emptyIdentity, identityPayload } from '../components/IdentityFields'
+import MasterSelect from '../components/MasterSelect'
+import useMaster from '../lib/useMaster'
 import { RowActions, useSave } from '../components/confirm'
 import { Alert, Button, Card, Input, MoneyInput, PageHeader, Pagination, Table, useFlash } from '../components/ui'
 
-const kosong = () => ({ service_date: today(), description: '', amount_received: '' })
+const kosong = () => ({ service_date: today(), service_type: 'lainnya', description: '', amount_received: '' })
 
 export default function DocumentServices() {
+  const { label: masterLabel } = useMaster()
   const [form, setForm] = useState(kosong())
   const [cust, setCust] = useState(emptyIdentity)
   const [editId, setEditId] = useState(null)
@@ -17,7 +20,7 @@ export default function DocumentServices() {
   const [ok, setOk] = useFlash()
   const list = useFetch('/document-services', { page })
   const { busy, run } = useSave()
-  const ringkas = (f, nama) => [['Tanggal', tanggal(f.service_date)], ['Keterangan', f.description], ['Pelanggan', nama || '-'], ['Nominal pendapatan', rupiah(f.amount_received)]]
+  const ringkas = (f, nama) => [['Tanggal', tanggal(f.service_date)], ['Jenis', masterLabel('jenis_pendapatan', f.service_type)], ['Keterangan', f.description], ['Pelanggan', nama || '-'], ['Nominal pendapatan', rupiah(f.amount_received)]]
 
   const reset = () => { setForm({ ...kosong(), service_date: form.service_date }); setCust(emptyIdentity); setEditId(null) }
 
@@ -36,7 +39,7 @@ export default function DocumentServices() {
 
   const ubah = (r) => {
     setEditId(r.id)
-    setForm({ service_date: r.service_date.slice(0, 10), description: r.description || '', amount_received: Number(r.fee) })
+    setForm({ service_date: r.service_date.slice(0, 10), service_type: r.service_type || 'lainnya', description: r.description || '', amount_received: Number(r.fee) })
     setCust(r.customer ? { ...emptyIdentity, id: r.customer_id, name: r.customer.customer_name } : emptyIdentity)
     window.scrollTo({ top: 0, behavior: 'smooth' })
   }
@@ -53,15 +56,15 @@ export default function DocumentServices() {
       <Card title={editId ? 'Ubah pendapatan lain' : 'Catat pendapatan lain'}>
         <form onSubmit={submit} className="grid gap-4 md:grid-cols-3">
           <Input label="Tanggal" type="date" value={form.service_date} onChange={(e) => setForm({ ...form, service_date: e.target.value })} required />
+          <MasterSelect group="jenis_pendapatan" label="Jenis pendapatan" value={form.service_type} onChange={(v) => setForm({ ...form, service_type: v })} />
           <Input
             label="Keterangan pendapatan"
-            className="md:col-span-2"
             value={form.description}
             onChange={(e) => setForm({ ...form, description: e.target.value })}
             placeholder="Contoh: jasa bayar pajak motor Pak Joko, bonus tahunan Adira, komisi pinjaman BPKB"
             required
           />
-          <MoneyInput label="Nominal pendapatan" hint="Isi keuntungan bersih yang diterima showroom" value={form.amount_received} onChange={(v) => setForm({ ...form, amount_received: v })} required />
+          <MoneyInput label="Nominal pendapatan" value={form.amount_received} onChange={(v) => setForm({ ...form, amount_received: v })} required />
           <div className="md:col-span-3">
             <IdentityFields kind="customer" title="Pelanggan (opsional)" value={cust} onChange={setCust} required={false} compact />
           </div>
@@ -76,6 +79,7 @@ export default function DocumentServices() {
           columns={[
             { key: 'service_number', label: 'No.' },
             { key: 'service_date', label: 'Tanggal', render: (r) => tanggal(r.service_date) },
+            { key: 'service_type', label: 'Jenis', render: (r) => masterLabel('jenis_pendapatan', r.service_type) },
             { key: 'description', label: 'Keterangan', render: (r) => r.description || '-' },
             { key: 'customer', label: 'Pelanggan', render: (r) => r.customer?.customer_name || '-' },
             { key: 'fee', label: 'Nominal', right: true, render: (r) => rupiah(r.fee) },

@@ -16,16 +16,16 @@ class MlModelSeeder extends Seeder
         DB::table('ml_models')->update(['is_active' => false]);
 
         DB::table('ml_models')->updateOrInsert(
-            ['model_name' => 'XGBoost skenario B', 'version' => '1.0'],
+            ['model_name' => 'XGBoost skenario B', 'version' => '2.0'],
             [
                 'algorithm' => 'XGBRegressor',
                 'target_transform' => 'log',
-                'mae' => 2597925,
-                'rmse' => 5860376,
-                'r2' => 0.8260,
+                'mae' => 2467988.75,
+                'rmse' => 4913013,
+                'r2' => 0.8586,
                 'model_file' => 'xgb_skenario_b.joblib',
                 'is_active' => true,
-                'notes' => 'Uji internal 2.359 data (MAE Rp2.597.925, R2 0,8260); uji data baru 586 iklan (MAE Rp2.844.418).',
+                'notes' => 'Data pelatihan 10.611 baris (dataset_pelatihan_final_v3). Uji internal: MAE Rp2.467.989, RMSE Rp4.913.013, R2 0,8586. Uji data baru 1.042 iklan.',
                 'created_at' => now(),
                 'updated_at' => now(),
             ]

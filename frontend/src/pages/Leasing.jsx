@@ -48,10 +48,10 @@ export default function Leasing() {
 
   return (
     <div>
-      <PageHeader title="Penjualan Kredit (Leasing)" />
+      <PageHeader title="Pembayaran Piutang" />
       <div className="mb-6 grid gap-4 md:grid-cols-3">
         <StatCard label="Piutang leasing belum cair" value={rupiah(o?.leasing_receivable)} note={`${o?.leasing_waiting ?? 0} transaksi menunggu`} tone="sky" />
-        <StatCard label="Total transaksi kredit" value={list.data?.total ?? '-'} note="seluruh periode" />
+        <StatCard label="Total transaksi kredit" value={list.data?.total ?? '-'} />
         <StatCard label="Kas saat ini" value={rupiah(o?.cash)} tone="emerald" />
       </div>
       <Alert>{error}</Alert>
@@ -65,7 +65,7 @@ export default function Leasing() {
               <p className="mb-1.5 font-medium text-slate-700">Dana pokok</p>
               <p className="py-2 text-lg font-semibold">{rupiah(cair.sale.financed_amount)}</p>
             </div>
-            <MoneyInput label="Komisi ikut cair (opsional)" hint="Kosongkan jika komisi dibayar terpisah" value={cair.commission} onChange={(v) => setCair({ ...cair, commission: v })} />
+            <MoneyInput label="Komisi ikut cair (opsional)" value={cair.commission} onChange={(v) => setCair({ ...cair, commission: v })} />
             <div className="flex items-end gap-2">
               <Button disabled={save.busy}>Simpan</Button>
               <Button type="button" variant="secondary" onClick={() => setCair(null)}>Batal</Button>

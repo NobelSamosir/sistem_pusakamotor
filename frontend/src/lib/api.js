@@ -6,12 +6,14 @@ const api = axios.create({ baseURL: '/api', headers: { Accept: 'application/json
 // Pengaman simpan ganda: permintaan simpan/ubah/hapus yang sama persis tidak dikirim dua kali
 // selama yang pertama belum selesai (misalnya tombol terklik berulang saat koneksi lambat).
 const pending = new Set()
+// Permintaan halaman masuk dan lupa kata sandi (boleh diulang, tidak perlu token)
+const TANPA_LOGIN = ['/login', '/password/']
 const keyOf = (c) => `${c.method}:${c.url}:${typeof c.data === 'string' ? c.data : JSON.stringify(c.data ?? '')}`
 
 api.interceptors.request.use((config) => {
-  const token = localStorage.getItem('pm_token')
+  const token = sessionStorage.getItem('pm_token')
   if (token) config.headers.Authorization = `Bearer ${token}`
-  if (['post', 'put', 'delete'].includes(config.method) && !config.url.endsWith('/login')) {
+  if (['post', 'put', 'delete'].includes(config.method) && !TANPA_LOGIN.some((u) => config.url.startsWith(u))) {
     const key = keyOf(config)
     if (pending.has(key)) {
       const e = new Error('duplikat'); e.duplicate = true
@@ -26,9 +28,10 @@ api.interceptors.response.use(
   (res) => { pending.delete(res.config.pendingKey); return res },
   (err) => {
     if (err.config?.pendingKey) pending.delete(err.config.pendingKey)
-    if (err.response?.status === 401 && !err.config.url.endsWith('/login')) {
-      localStorage.removeItem('pm_token')
-      localStorage.removeItem('pm_user')
+    // Token habis (12 jam) atau sudah keluar: kembali ke halaman masuk
+    if (err.response?.status === 401 && !TANPA_LOGIN.some((u) => err.config.url.startsWith(u))) {
+      sessionStorage.removeItem('pm_token')
+      sessionStorage.removeItem('pm_user')
       window.location.href = '/login'
     }
     return Promise.reject(err)

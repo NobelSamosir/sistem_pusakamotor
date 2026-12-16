@@ -8,7 +8,7 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
 class VehicleCost extends Model
 {
     protected $fillable = [
-        'motorcycle_id', 'user_id', 'cost_date', 'cost_category',
+        'motorcycle_id', 'batch_id', 'user_id', 'cost_date', 'cost_category',
         'description', 'amount', 'hpp_included', 'source',
     ];
 
@@ -20,5 +20,10 @@ class VehicleCost extends Model
     public function motorcycle(): BelongsTo
     {
         return $this->belongsTo(Motorcycle::class);
+    }
+
+    public function batch(): BelongsTo
+    {
+        return $this->belongsTo(VehicleCostBatch::class, 'batch_id');
     }
 }

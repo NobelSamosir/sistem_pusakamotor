@@ -18,6 +18,7 @@ import Deposits from './pages/Deposits'
 import Leasing from './pages/Leasing'
 import Supplies from './pages/Supplies'
 import DocumentServices from './pages/DocumentServices'
+import Settings from './pages/Settings'
 
 function Protected({ children }) {
   const { user } = useAuth()
@@ -45,6 +46,7 @@ export default function App() {
         <Route path="leasing" element={<Leasing />} />
         <Route path="perlengkapan" element={<Supplies />} />
         <Route path="pendapatan-lain" element={<DocumentServices />} />
+        <Route path="pengaturan" element={<Settings />} />
       </Route>
       <Route path="*" element={<Navigate to="/" replace />} />
     </Routes>

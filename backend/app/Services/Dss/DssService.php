@@ -26,11 +26,14 @@ class DssService
      *
      * @param array $motor  karakteristik motor (lihat FeatureBuilder::fromInput)
      */
-    public function purchase(array $motor, string $markup, string $serviceCost, string $offer, ?int $userId = null, string $deduction = '0'): PriceRecommendation
+    public function purchase(array $motor, string $markup, string $serviceCost, ?string $offer, ?int $userId = null, string $deduction = '0'): PriceRecommendation
     {
         return DB::transaction(function () use ($motor, $markup, $serviceCost, $offer, $userId, $deduction) {
             $prediction = $this->predictions->predict($this->features->fromInput($motor), null, $userId);
             $r = DssRules::purchase($prediction->lower_bound, $markup, $serviceCost, $offer, $deduction);
+            if (DssRules::needsManualCheck($prediction->warnings, (string) $prediction->predicted_price, DssRules::MANUAL_CHECK_ABOVE)) {
+                $r = DssRules::manualCheck($r);
+            }
 
             return PriceRecommendation::create([
                 'recommendation_type' => 'beli',
@@ -38,7 +41,7 @@ class DssService
                 'price_prediction_id' => $prediction->id,
                 'user_id' => $userId,
                 'target_markup' => $markup,
-                'offer_price' => Money::str(Money::of($offer)),
+                'offer_price' => $offer !== null ? Money::str(Money::of($offer)) : null,
                 'estimated_service_cost' => Money::str(Money::of($serviceCost)),
                 'seller_deduction' => Money::str(Money::of($deduction)),
                 'max_purchase_price' => $r['max_purchase_price'],
@@ -46,7 +49,7 @@ class DssService
                 'recommended_price' => $r['recommended_price'],
                 'expected_profit' => $r['expected_profit'],
                 'expected_margin' => $r['expected_margin'],
-                'notes' => $this->notes($prediction->warnings),
+                'notes' => $this->notes($prediction->warnings, (string) $prediction->predicted_price),
             ])->load('prediction')->setAttribute('rules', $r);
         });
     }
@@ -62,6 +65,9 @@ class DssService
             $hpp = Money::str($this->hpp->forMotorcycle($motorcycle));
             $prediction = $this->predictions->predict($this->features->fromMotorcycle($motorcycle), $motorcycle->id, $userId);
             $r = DssRules::sale($prediction->lower_bound, $prediction->upper_bound, $hpp, $markup);
+            if (DssRules::needsManualCheck($prediction->warnings, (string) $prediction->predicted_price, DssRules::MANUAL_CHECK_ABOVE)) {
+                $r = DssRules::manualCheck($r);
+            }
 
             return PriceRecommendation::create([
                 'recommendation_type' => 'jual',
@@ -75,18 +81,25 @@ class DssService
                 'recommended_price' => $r['recommended_price'],
                 'expected_profit' => $r['expected_profit'],
                 'expected_margin' => $r['expected_margin'],
-                'notes' => $this->notes($prediction->warnings),
-            ])->load('prediction');
+                'notes' => $this->notes($prediction->warnings, (string) $prediction->predicted_price),
+            ])->load('prediction')->setAttribute('rules', $r);
         });
     }
 
-    private function notes(?array $warnings): ?string
+    private function notes(?array $warnings, string $predicted): ?string
     {
-        if (! $warnings) {
+        $limit = DssRules::MANUAL_CHECK_ABOVE;
+        $tinggi = DssRules::aboveLimit($predicted, $limit);
+        // Peringatan harga tinggi dari ml-service diganti pesan batas cek manual yang dipakai DSS
+        $pesan = collect($warnings ?? [])->reject(fn ($w) => ($w['kode'] ?? '') === 'segmen_harga_tinggi')->pluck('pesan');
+        if ($tinggi) {
+            $pesan->prepend('Prediksi di atas batas cek manual Rp'.number_format((float) $limit, 0, ',', '.').', jadi hasilnya perlu dicek pemilik.');
+        }
+        if ($pesan->isEmpty()) {
             return null;
         }
-        $baru = collect($warnings)->contains(fn ($w) => str_starts_with($w['kode'] ?? '', 'kategori_baru'));
+        $baru = collect($warnings ?? [])->contains(fn ($w) => str_starts_with($w['kode'] ?? '', 'kategori_baru'));
 
-        return ($baru ? 'Perlu cek manual. ' : '').collect($warnings)->pluck('pesan')->implode(' ');
+        return ($baru || $tinggi ? 'Perlu cek manual. ' : '').$pesan->implode(' ');
     }
 }

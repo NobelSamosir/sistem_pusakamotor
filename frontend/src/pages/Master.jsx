@@ -74,32 +74,13 @@ function Party({ type }) {
   )
 }
 
-function Accounts() {
-  const { data, loading, error, reload } = useFetch('/accounts')
-  return (
-    <Card title="Bagan akun" actions={<Button variant="secondary" onClick={reload}>Muat ulang</Button>}>
-      <Alert>{error}</Alert>
-      {loading && <p className="mb-2 text-sm text-slate-400">Memuat...</p>}
-      <Table
-        columns={[
-          { key: 'account_code', label: 'Kode' },
-          { key: 'account_name', label: 'Nama akun' },
-          { key: 'account_type', label: 'Jenis' },
-          { key: 'normal_balance', label: 'Saldo normal' },
-        ]}
-        rows={Array.isArray(data) ? data : []}
-      />
-    </Card>
-  )
-}
-
 export default function Master() {
   const [tab, setTab] = useState('supplier')
   return (
     <div>
-      <PageHeader title="Data Master" />
-      <Tabs tabs={[{ value: 'supplier', label: 'Penjual' }, { value: 'customer', label: 'Pembeli' }, { value: 'account', label: 'Bagan akun' }]} value={tab} onChange={setTab} />
-      {tab === 'account' ? <Accounts /> : <Party key={tab} type={tab} />}
+      <PageHeader title="Penjual dan Pembeli" />
+      <Tabs tabs={[{ value: 'supplier', label: 'Penjual' }, { value: 'customer', label: 'Pembeli' }]} value={tab} onChange={setTab} />
+      <Party key={tab} type={tab} />
     </div>
   )
 }

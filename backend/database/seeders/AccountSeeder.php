@@ -19,6 +19,7 @@ class AccountSeeder extends Seeder
             ['4101', 'Pendapatan Penjualan Kendaraan', 'pendapatan',  'kredit'],
             ['5101', 'Harga Pokok Penjualan (HPP)',    'beban_pokok', 'debit'],
             ['6101', 'Beban Operasional',              'beban',       'debit'],
+            ['6102', 'Beban Perlengkapan',             'beban',       'debit'],
             // Perluasan: kredit leasing, uang muka, titip jual, perlengkapan, prive
             ['1102', 'Piutang Perusahaan Pembiayaan',  'aset',        'debit'],
             ['1301', 'Perlengkapan',                   'aset',        'debit'],

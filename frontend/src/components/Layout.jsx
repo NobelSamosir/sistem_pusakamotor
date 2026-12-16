@@ -1,17 +1,20 @@
 import { NavLink, Outlet, useNavigate } from 'react-router-dom'
 import { useAuth } from '../lib/auth'
 import useFetch from '../lib/useFetch'
+import Logo from './Logo'
+import useShowroom from '../lib/useShowroom'
 
 const menu = [
   { group: 'Utama', items: [['/', 'Dashboard'], ['/motor', 'Data Motor']] },
   { group: 'Transaksi', items: [['/pembelian', 'Pembelian'], ['/biaya', 'Biaya Kendaraan'], ['/penjualan', 'Penjualan'], ['/beban', 'Beban Operasional']] },
-  { group: 'Transaksi lain', items: [['/uang-muka', 'Uang Muka'], ['/leasing', 'Kredit Leasing'], ['/perlengkapan', 'Perlengkapan'], ['/pendapatan-lain', 'Pendapatan Lain']] },
+  { group: 'Transaksi lain', items: [['/uang-muka', 'Uang Muka'], ['/leasing', 'Pembayaran Piutang'], ['/perlengkapan', 'Perlengkapan'], ['/pendapatan-lain', 'Pendapatan Lain']] },
   { group: 'DSS', items: [['/prediksi', 'Prediksi Harga'], ['/rekomendasi', 'Rekomendasi Harga']] },
   { group: 'Akuntansi', items: [['/laporan', 'Laporan Keuangan'], ['/jurnal', 'Jurnal, Modal, Prive']] },
-  { group: 'Lainnya', items: [['/master', 'Data Master']] },
+  { group: 'Lainnya', items: [['/master', 'Penjual dan Pembeli'], ['/pengaturan', 'Pengaturan']] },
 ]
 
 export default function Layout() {
+  const showroom = useShowroom()
   const { user, logout } = useAuth()
   const navigate = useNavigate()
   const { data: health } = useFetch('/ml/health')
@@ -25,9 +28,9 @@ export default function Layout() {
     <div className="flex min-h-screen">
       <aside className="no-print fixed inset-y-0 left-0 flex w-60 flex-col bg-slate-900 text-slate-300">
         <div className="flex items-center gap-3 px-5 py-5">
-          <div className="flex h-9 w-9 items-center justify-center rounded-lg bg-teal-600 text-sm font-bold text-white">PM</div>
+          <Logo url={showroom.logoUrl} name={showroom.name} />
           <div>
-            <p className="font-semibold text-white">Pusaka Motor</p>
+            <p className="font-semibold text-white">{showroom.name}</p>
             <p className="text-xs text-slate-400">Jual Beli Motor Bekas</p>
           </div>
         </div>

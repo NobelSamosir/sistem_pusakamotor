@@ -3,16 +3,15 @@ import api, { errorMessage } from '../lib/api'
 import useFetch from '../lib/useFetch'
 import { rupiah, tanggal, today } from '../lib/format'
 import { RowActions, useSave } from '../components/confirm'
-import { Alert, Button, Card, Input, MoneyInput, PageHeader, Pagination, Select, Table, sumberOptions, useFlash } from '../components/ui'
+import { Alert, Button, Card, Input, MoneyInput, PageHeader, Pagination, Table, useFlash } from '../components/ui'
+import MasterSelect from '../components/MasterSelect'
+import useMaster from '../lib/useMaster'
 
-const kategori = [
-  { value: 'listrik', label: 'Listrik' }, { value: 'gaji', label: 'Gaji' }, { value: 'sewa', label: 'Sewa' },
-  { value: 'iklan', label: 'Iklan' }, { value: 'kebersihan', label: 'Kebersihan dan ATK' }, { value: 'lainnya', label: 'Lainnya' },
-]
-const namaKategori = Object.fromEntries(kategori.map((k) => [k.value, k.label]))
-const kosong = () => ({ expense_date: today(), category: 'listrik', description: '', amount: '', source: 'kas' })
+const kosong = () => ({ expense_date: today(), category: 'listrik', description: '', amount: '' })
 
 export default function Expenses() {
+  const { label: masterLabel } = useMaster()
+  const namaKategori = (k) => masterLabel('kategori_beban', k) // label kategori dari data master (menu Pengaturan)
   const [form, setForm] = useState(kosong())
   const [editId, setEditId] = useState(null)
   const [error, setError] = useState('')
@@ -21,7 +20,7 @@ export default function Expenses() {
   const list = useFetch('/operating-expenses', { page })
   const { busy, run } = useSave()
 
-  const ringkas = (f) => [['Tanggal', tanggal(f.expense_date)], ['Kategori', namaKategori[f.category]], ['Keterangan', f.description], ['Sumber dana', f.source === 'perlengkapan' ? 'Stok perlengkapan' : 'Kas'], ['Nominal', rupiah(f.amount)]]
+  const ringkas = (f) => [['Tanggal', tanggal(f.expense_date)], ['Kategori', namaKategori(f.category)], ['Keterangan', f.description], ['Nominal', rupiah(f.amount)]]
 
   const submit = (e) => {
     e.preventDefault(); setError('')
@@ -38,7 +37,7 @@ export default function Expenses() {
 
   const edit = (r) => {
     setEditId(r.id)
-    setForm({ expense_date: r.expense_date.slice(0, 10), category: r.category, description: r.description || '', amount: Number(r.amount), source: r.source || 'kas' })
+    setForm({ expense_date: r.expense_date.slice(0, 10), category: r.category, description: r.description || '', amount: Number(r.amount) })
     window.scrollTo({ top: 0, behavior: 'smooth' })
   }
 
@@ -53,13 +52,12 @@ export default function Expenses() {
       <Card title={editId ? 'Ubah beban' : undefined}>
         <Alert>{error}</Alert>
         <Alert type="success">{ok}</Alert>
-        <form onSubmit={submit} className="grid gap-4 md:grid-cols-5">
+        <form onSubmit={submit} className="grid gap-4 md:grid-cols-4">
           <Input label="Tanggal" type="date" value={form.expense_date} onChange={(e) => setForm({ ...form, expense_date: e.target.value })} required />
-          <Select label="Kategori" options={kategori} value={form.category} onChange={(e) => setForm({ ...form, category: e.target.value })} required />
+          <MasterSelect group="kategori_beban" label="Kategori" value={form.category} onChange={(v) => setForm({ ...form, category: v })} />
           <MoneyInput label="Nominal" value={form.amount} onChange={(v) => setForm({ ...form, amount: v })} required />
-          <Select label="Sumber dana" options={sumberOptions} value={form.source} onChange={(e) => setForm({ ...form, source: e.target.value })} required />
           <Input label="Keterangan" value={form.description} onChange={(e) => setForm({ ...form, description: e.target.value })} />
-          <div className="md:col-span-5 flex justify-end gap-2">
+          <div className="md:col-span-4 flex justify-end gap-2">
             {editId && <Button type="button" variant="secondary" onClick={() => { setEditId(null); setForm(kosong()) }}>Batal ubah</Button>}
             <Button disabled={busy}>{busy ? 'Menyimpan...' : editId ? 'Simpan perubahan' : 'Simpan beban'}</Button>
           </div>
@@ -69,9 +67,8 @@ export default function Expenses() {
         <Table
           columns={[
             { key: 'expense_date', label: 'Tanggal', render: (r) => tanggal(r.expense_date) },
-            { key: 'category', label: 'Kategori', render: (r) => namaKategori[r.category] || r.category },
+            { key: 'category', label: 'Kategori', render: (r) => namaKategori(r.category) },
             { key: 'description', label: 'Keterangan', render: (r) => r.description || '-' },
-            { key: 'source', label: 'Sumber', render: (r) => (r.source === 'perlengkapan' ? 'Perlengkapan' : 'Kas') },
             { key: 'amount', label: 'Nominal', right: true, render: (r) => rupiah(r.amount) },
             { key: 'aksi', label: '', render: (r) => <RowActions disabled={busy} onEdit={() => edit(r)} onDelete={() => hapus(r)} /> },
           ]}

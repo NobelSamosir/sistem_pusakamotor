@@ -6,6 +6,7 @@ use App\Exceptions\BusinessRuleException;
 use App\Models\Account;
 use App\Models\DocumentService;
 use App\Models\JournalEntry;
+use App\Models\MasterOption;
 use Illuminate\Support\Facades\DB;
 
 /**
@@ -47,12 +48,13 @@ class DocumentServiceService
             $label = [
                 'pengantaran_pinjaman' => 'Komisi pengantaran pinjaman',
                 'bonus_leasing' => 'Bonus tahunan leasing',
-            ][$s->service_type] ?? 'Upah jasa '.str_replace('_', ' ', $s->service_type);
+            ][$s->service_type] ?? 'Pendapatan '.strtolower(MasterOption::labelOf('jenis_pendapatan', $s->service_type));
             $this->journal->post($s->service_date->toDateString(),
                 $label.($s->license_plate ? " {$s->license_plate}" : '').($s->description ? " - {$s->description}" : ''),
                 JournalEntry::REF_DOCUMENT_SERVICE, $s->id, [
                     ['account' => Account::KAS, 'debit' => $s->fee],
-                    ['account' => Account::PENDAPATAN_LAIN, 'credit' => $s->fee],
+                    // Akun pendapatan mengikuti pengaturan jenis pendapatan, cadangan Pendapatan Lain-lain
+                    ['account' => MasterOption::accountFor('jenis_pendapatan', $s->service_type, Account::PENDAPATAN_LAIN), 'credit' => $s->fee],
                 ], $userId);
 
             return $s->load('customer');

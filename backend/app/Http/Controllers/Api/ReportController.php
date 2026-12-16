@@ -32,9 +32,22 @@ class ReportController extends Controller
 
     public function balanceSheet(Request $request): JsonResponse
     {
-        $data = $request->validate(['date' => ['nullable', 'date']]);
+        // ?date= (tanggal neraca) &from= (awal periode laba berjalan, default awal tahun)
+        $data = $request->validate(['date' => ['nullable', 'date'], 'from' => ['nullable', 'date']]);
+        $date = $data['date'] ?? now()->toDateString();
+        if (isset($data['from']) && $data['from'] > $date) {
+            $data['from'] = $date;
+        }
 
-        return response()->json($this->reports->balanceSheet($data['date'] ?? now()->toDateString()));
+        return response()->json($this->reports->balanceSheet($date, $data['from'] ?? null));
+    }
+
+    /** Laporan perubahan modal ?from=&to= */
+    public function equityChanges(Request $request): JsonResponse
+    {
+        [$from, $to] = $this->period($request);
+
+        return response()->json($this->reports->equityChanges($from, $to));
     }
 
     public function cashFlow(Request $request): JsonResponse

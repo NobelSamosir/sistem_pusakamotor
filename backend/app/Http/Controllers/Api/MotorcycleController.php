@@ -53,6 +53,22 @@ class MotorcycleController extends Controller
         ]);
     }
 
+    /** Unggah atau ganti foto motor (satu foto utama per unit). */
+    public function uploadPhoto(Request $request, Motorcycle $motorcycle, \App\Services\MediaService $media): JsonResponse
+    {
+        $request->validate(['photo' => \App\Services\MediaService::IMAGE_RULE], [
+            'photo.mimes' => 'Foto harus berupa gambar JPG, PNG, atau WEBP.',
+            'photo.max' => 'Ukuran foto paling besar 5 MB.',
+        ]);
+
+        return response()->json($media->saveMotorPhoto($motorcycle, $request->file('photo')));
+    }
+
+    public function deletePhoto(Motorcycle $motorcycle, \App\Services\MediaService $media): JsonResponse
+    {
+        return response()->json($media->deleteMotorPhoto($motorcycle));
+    }
+
     /** Ubah data unit (hanya unit yang belum terjual). */
     public function update(Request $request, Motorcycle $motorcycle): JsonResponse
     {

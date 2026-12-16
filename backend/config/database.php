@@ -95,6 +95,9 @@ return [
             'prefix_indexes' => true,
             'search_path' => 'public',
             'sslmode' => env('DB_SSLMODE', 'prefer'),
+            // Batas waktu menyambung ke Supabase. Tanpa ini PHP menunggu sampai 60 detik
+            // dan seluruh halaman ikut macet saat jaringan bermasalah.
+            'options' => [PDO::ATTR_TIMEOUT => (int) env('DB_CONNECT_TIMEOUT', 10)],
         ],
 
         'sqlsrv' => [

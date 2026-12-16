@@ -31,7 +31,7 @@ export default function Dashboard() {
         <StatCard label="Total motor" value={d.motorcycles.total} note={`${d.motorcycles.tersedia} tersedia di stok`} />
         <StatCard label="Pembelian bulan ini" value={rupiah(d.this_month.purchase_amount)} note={`${d.this_month.purchase_units} unit`} tone="sky" />
         <StatCard label="Penjualan bulan ini" value={rupiah(d.this_month.sale_amount)} note={`${d.this_month.sale_units} unit`} tone="emerald" />
-        <StatCard label="Laba bersih bulan ini" value={rupiah(d.this_month.net_profit)} note="dari laporan laba rugi" tone="amber" />
+        <StatCard label="Laba bersih bulan ini" value={rupiah(d.this_month.net_profit)} tone="amber" />
       </div>
 
       {d.outstanding && (

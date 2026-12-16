@@ -3,12 +3,13 @@
 namespace App\Services\Dss;
 
 use App\Models\Motorcycle;
+use App\Models\Setting;
 
 /**
  * Menyusun 17 fitur model (Tabel 3.3) dari data motor di sistem.
  * - mileage (km asli) diubah ke mileage_numeric = titik tengah rentang OLX
  * - n_dokumen dan ada_* diturunkan dari has_bpkb, has_stnk, has_faktur, has_buku_servis
- * - seller_type, provinsi, kota diisi konstanta showroom dari config/pusaka.php
+ * - seller_type, provinsi, kota diisi data showroom dari menu Pengaturan (cadangan: config/pusaka.php)
  */
 class FeatureBuilder
 {
@@ -45,10 +46,10 @@ class FeatureBuilder
             'engine_capacity' => (string) $in['engine_capacity'],
             'body_type' => (string) $in['body_type'],
             'ownership_status' => (string) $in['ownership_status'],
-            'seller_type' => (string) ($in['seller_type'] ?? config('pusaka.seller_type')),
-            'provinsi' => (string) ($in['provinsi'] ?? config('pusaka.provinsi')),
+            'seller_type' => (string) ($in['seller_type'] ?? Setting::showroom()['seller_type']),
+            'provinsi' => (string) ($in['provinsi'] ?? Setting::showroom()['provinsi']),
             'model' => (string) $in['model'],
-            'kota' => (string) ($in['kota'] ?? config('pusaka.kota')),
+            'kota' => (string) ($in['kota'] ?? Setting::showroom()['kota']),
         ];
     }
 

@@ -97,8 +97,8 @@ export default function Sales() {
               <Info label="Nomor mesin" value={m.engine_number} />
               <Info label="HPP unit" value={rupiah(hpp)} tone="text-teal-800" />
               <Info
-                label="Laba / margin"
-                value={laba === null ? '-' : `${rupiah(laba)} · ${persen(laba / price)}`}
+                label="Laba / untung dari modal"
+                value={laba === null ? '-' : `${rupiah(laba)} · ${persen(laba / hpp)}`}
                 tone={laba !== null && laba < 0 ? 'text-rose-600' : 'text-emerald-700'}
               />
               {depositUnit && (

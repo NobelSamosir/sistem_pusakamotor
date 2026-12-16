@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers\Api;
 
+use App\Models\MasterOption;
 use App\Http\Controllers\Controller;
 use App\Models\OperatingExpense;
 use App\Services\OperatingExpenseService;
@@ -42,10 +43,9 @@ class OperatingExpenseController extends Controller
     {
         return $request->validate([
             'expense_date' => ['required', 'date'],
-            'category' => ['required', 'in:listrik,gaji,sewa,iklan,kebersihan,lainnya'],
+            'category' => ['required', MasterOption::rule('kategori_beban')],
             'description' => ['nullable', 'string', 'max:255'],
             'amount' => ['required', 'numeric', 'gt:0'],
-            'source' => ['nullable', 'in:kas,perlengkapan'],
         ]);
     }
 }

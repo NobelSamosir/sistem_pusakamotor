@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers\Api;
 
+use App\Models\MasterOption;
 use App\Http\Controllers\Controller;
 use App\Models\Sale;
 use App\Services\SaleService;
@@ -34,7 +35,7 @@ class SaleController extends Controller
             'sale_date' => ['required', 'date'],
             'sale_price' => ['required', 'numeric', 'gt:0'],
             'sale_type' => ['nullable', 'in:tunai,kredit'],
-            'leasing_company' => ['required_if:sale_type,kredit', 'nullable', 'string', 'max:100'],
+            'leasing_company' => ['required_if:sale_type,kredit', 'nullable', 'string', 'max:100', MasterOption::rule('leasing')],
             'down_payment' => ['required_if:sale_type,kredit', 'nullable', 'numeric', 'min:0'],
             'deposit_id' => ['nullable', 'exists:customer_deposits,id'],
             'payment_method' => ['nullable', 'in:tunai,transfer'],

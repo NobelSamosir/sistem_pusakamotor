@@ -38,7 +38,6 @@ export default function Predict() {
           <Warnings warnings={result.warnings} />
           <PredictionSummary p={result} />
           <RangeBar lower={result.lower_bound} predicted={result.predicted_price} upper={result.upper_bound} />
-          <p className="text-xs text-slate-500">Lokasi dan tipe penjual diisi otomatis sesuai showroom (diler, Karawang). Kondisi fisik dan warna tidak dihitung oleh model.</p>
         </Card>
       )}
       <Card title="Riwayat prediksi" className="mt-6">

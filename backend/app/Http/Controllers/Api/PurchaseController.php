@@ -45,8 +45,6 @@ class PurchaseController extends Controller
             'motorcycle' => ['required', 'array'],
             'purchase_date' => ['required', 'date'],
             'purchase_price' => ['required', 'numeric', 'gt:0'],
-            'agreed_price' => ['nullable', 'numeric', 'gte:purchase_price'],
-            'deduction_notes' => ['nullable', 'string', 'max:500'],
             'payment_method' => ['nullable', 'in:tunai,transfer'],
             'notes' => ['nullable', 'string'],
             'recommendation_id' => ['nullable', 'exists:price_recommendations,id'],
@@ -60,8 +58,6 @@ class PurchaseController extends Controller
                 'supplier_id' => $parties->supplier($data['seller'])->id,
                 'purchase_date' => $data['purchase_date'],
                 'purchase_price' => $data['purchase_price'],
-                'agreed_price' => $data['agreed_price'] ?? null,
-                'deduction_notes' => $data['deduction_notes'] ?? null,
                 'payment_method' => $data['payment_method'] ?? 'tunai',
                 'notes' => $data['notes'] ?? null,
             ],
@@ -72,14 +68,12 @@ class PurchaseController extends Controller
         return response()->json($purchase->load('supplier'), 201);
     }
 
-    /** Ubah data pembelian: penjual, tanggal, harga kesepakatan, uang yang dibayar, potongan, catatan. */
+    /** Ubah data pembelian: penjual, tanggal, harga beli, catatan. */
     public function update(Request $request, Purchase $purchase, PurchaseService $service, PartyResolver $parties): JsonResponse
     {
         $data = $request->validate([
             'purchase_date' => ['required', 'date'],
             'purchase_price' => ['required', 'numeric', 'gt:0'],
-            'agreed_price' => ['nullable', 'numeric', 'gte:purchase_price'],
-            'deduction_notes' => ['nullable', 'string', 'max:500'],
             'payment_method' => ['nullable', 'in:tunai,transfer'],
             'notes' => ['nullable', 'string'],
         ] + PartyResolver::rules('seller.', 'suppliers'));

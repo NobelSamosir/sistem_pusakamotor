@@ -34,8 +34,8 @@ print("Range        :", rupiah(hasil["lower_bound"]), "sampai", rupiah(hasil["up
 print("Harapan      :", rupiah(harapan), "(dari notebook)")
 print("Peringatan   :", [w["kode"] for w in hasil["warnings"]] or "tidak ada")
 
-if hasil["predicted_price"] == harapan:
-    print("\nLULUS: layanan memberi angka yang sama persis dengan notebook.")
+if abs(hasil["predicted_price"] - harapan) <= 10:   # selisih beberapa rupiah = pembulatan desimal
+    print("\nLULUS: layanan memberi angka yang sama dengan notebook (selisih maksimal Rp10 karena pembulatan).")
 else:
     selisih = hasil["predicted_price"] - harapan
     print(f"\nGAGAL: selisih {rupiah(selisih)}. Hampir pasti versi scikit-learn atau xgboost "

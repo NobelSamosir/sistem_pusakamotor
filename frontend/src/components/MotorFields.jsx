@@ -1,5 +1,7 @@
 import { Checkbox, Field, Input, Select } from './ui'
 import useOptions from '../lib/useOptions'
+import useMaster from '../lib/useMaster'
+import MasterSelect from './MasterSelect'
 
 export const emptyMotor = {
   brand: '', model: '', year: '', transmission: '', engine_capacity: '', body_type: '',
@@ -13,6 +15,11 @@ export const emptyMotor = {
 export default function MotorFields({ value, onChange }) {
   const { categories: c, error, loading, reload } = useOptions()
   const set = (k) => (e) => onChange({ ...value, [k]: e.target.type === 'checkbox' ? e.target.checked : e.target.value })
+  const { find } = useMaster()
+  // Merek atau model yang belum ada di data latih ML: prediksi tetap jalan tetapi diberi status Perlu cek manual
+  const brandOpt = value.brand ? find('merek', value.brand) : null
+  const modelOpt = value.model ? find('model', value.model, value.brand) : null
+  const belumDikenal = (brandOpt && !brandOpt.ml_known) || (modelOpt && !modelOpt.ml_known)
 
   return (
     <div>
@@ -26,14 +33,8 @@ export default function MotorFields({ value, onChange }) {
       )}
       {!error && loading && <p className="mb-3 text-sm text-slate-500">Memuat daftar pilihan...</p>}
       <div className="grid gap-4 md:grid-cols-3">
-        <Field label="Merek">
-          <input list="dl-brand" className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm" value={value.brand} onChange={set('brand')} placeholder="Honda" required />
-          <datalist id="dl-brand">{(c.brand || []).map((b) => <option key={b} value={b} />)}</datalist>
-        </Field>
-        <Field label="Model" hint="Pilih dari daftar agar dikenali model">
-          <input list="dl-model" className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm" value={value.model} onChange={set('model')} placeholder="Vario" required />
-          <datalist id="dl-model">{(c.model || []).map((m) => <option key={m} value={m} />)}</datalist>
-        </Field>
+        <MasterSelect group="merek" label="Merek" value={value.brand} onChange={(v) => onChange({ ...value, brand: v, model: v === value.brand ? value.model : '' })} />
+        <MasterSelect group="model" label="Model" parent={value.brand} value={value.model} onChange={(v) => onChange({ ...value, model: v })} />
         <Input label="Tahun" type="number" min="1970" max={new Date().getFullYear() + 1} value={value.year} onChange={set('year')} required />
         <Select label="Transmisi" options={c.transmission} value={value.transmission} onChange={set('transmission')} required />
         <Select label="Kapasitas mesin" options={c.engine_capacity} value={value.engine_capacity} onChange={set('engine_capacity')} required />
@@ -49,6 +50,11 @@ export default function MotorFields({ value, onChange }) {
           </div>
         </Field>
       </div>
+      {belumDikenal && (
+        <p className="mt-3 rounded-lg bg-amber-50 px-3 py-2 text-xs text-amber-800">
+          {modelOpt && !modelOpt.ml_known ? `Model ${value.model}` : `Merek ${value.brand}`} belum ada di data latih model ML. Prediksi harga tetap bisa dihitung, tetapi kurang akurat dan DSS akan memberi status Perlu cek manual.
+        </p>
+      )}
     </div>
   )
 }

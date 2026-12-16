@@ -1,0 +1,41 @@
+<?php
+
+// Pasangan merek => [model => dikenal model ML] dari data latih (dataset_pelatihan_final_v3.csv).
+// true = ada di data latih model (8.488 iklan), sehingga dikenali saat prediksi.
+// Ejaannya sama persis dengan kategori model, jadi dipakai sebagai isi awal dropdown.
+return [
+    'Alva' => ['Cervo' => true, 'N3' => true, 'One' => true],
+    'Aprilia' => ['Aprilia SR' => true],
+    'Bajaj' => ['Avanger DTSi' => true, 'Pulsar' => true],
+    'Benelli' => ['BN' => true, 'Imperiale' => false, 'Leoncino' => true, 'Motobi' => true, 'Patagonian Eagle' => true, 'TNT' => true, 'Zafferano' => true],
+    'BMW' => ['G 310' => true],
+    'CFMoto' => ['1250 TR-G' => false, '500 SR - VOOM' => true, 'PAPIO X-02' => true, 'PAPIO XO-1' => true],
+    'Honda' => ['Absolute Revo' => true, 'ADV' => true, 'Air blade' => true, 'Beat' => true, 'Blade' => true, 'CB' => true, 'CB 150R' => true, 'CBR' => true, 'CMX 500 Rebel' => true, 'CRF Series' => true, 'CRF250Rally' => true, 'CS 1' => true, 'CT 125' => true, 'CUV' => true, 'Forza' => true, 'Genio' => true, 'GL' => true, 'ICON' => true, 'Mega pro' => true, 'Monkey' => true, 'NSR' => true, 'PCX' => true, 'Revo' => true, 'Scoopy' => true, 'SH150i' => true, 'Sonic' => true, 'Spacy' => true, 'ST125 DAX' => true, 'Stylo' => true, 'Super Cup' => true, 'Supra' => true, 'Tiger' => true, 'Vario' => true, 'Verza' => true, 'Zoomer' => true],
+    'Husqvarna' => ['Motocross FC' => true],
+    'Indomobil Emotor' => ['QT' => true, 'Tyranno' => true],
+    'Kawasaki' => ['Athlete' => true, 'D-Tracker' => true, 'Edge' => true, 'ER-6N' => true, 'Estrella' => true, 'KLX' => true, 'KSR' => true, 'Ninja' => true, 'Ninja 250' => true, 'Ninja E-1' => true, 'Ninja ER-6N' => true, 'Ninja KRR' => true, 'Ninja R' => true, 'Versys' => true, 'W Series' => true, 'W175 Cafe' => true, 'W175 L' => true, 'W175 SE' => true, 'W175 TR' => true, 'Z Series' => true, 'ZX' => true],
+    'Keeway' => ['Benda V252C' => true, 'SCR 250 V' => true, 'Shiny 150' => true, 'V250 Fi' => true],
+    'KTM' => ['250 Adventure' => true, '390 Adventure' => true, 'Duke' => true, 'RC' => true],
+    'Kymco' => ['Automatic' => true, 'Downtown' => true, 'K-XCT' => true],
+    'Minerva' => ['X-Road' => true],
+    'Off-Road dan Auto-Cross' => ['Off-Road dan Auto-Cross' => true],
+    'Piaggio' => ['Beverly' => true, 'GTS' => true, 'GTS 250 ie' => true, 'Liberty' => true, 'LX' => true, 'LXV' => true, 'Medley' => true, 'MP 3' => true, 'Primavera' => true, 'S 3V' => true, 'Sprint' => true, 'Vespa' => true, 'Vespa 125' => true, 'Zip' => true],
+    'Polytron' => ['Fox 350' => true, 'Fox R' => true, 'Fox S' => false],
+    'QJMotor' => ['SRV 250 AMT' => true],
+    'Rakata' => ['S9' => true],
+    'Royal Enfield' => ['Himalayan' => true],
+    'Scomadi' => ['Technica 150i' => true],
+    'Selis' => ['Agats' => false, 'Neo Scootic' => true],
+    'SM Sport' => ['E-Clasic' => true, 'GY 150 Aries' => true, 'SM Clasic' => true, 'SM Master 200' => true, 'SM3' => true, 'V16' => true, 'V16 Plus' => true],
+    'Smoot' => ['Tempur' => true, 'Zuzu' => true],
+    'Suzuki' => ['Address' => true, 'Arashi' => true, 'Bandit' => true, 'Burgman' => true, 'Cool' => true, 'GSR' => true, 'GSX' => true, 'Hayate' => true, 'Inazuma' => true, 'Lets' => false, 'Nex' => true, 'Satria' => true, 'Shogun' => true, 'Skydrive' => true, 'Skywave' => true, 'Spin' => true, 'Thunder' => true, 'Titan' => true, 'V-Strom' => true],
+    'SYM' => ['MAXSYM GT' => true],
+    'TVS' => ['125' => true, 'Apache' => true, 'Callisto' => true, 'neo' => true, 'Rock' => true],
+    'United' => ['MX 1200' => true, 'T1800' => false],
+    'Uwinfly' => ['D66A' => true, 'LN Pro' => true, 'M90E' => true, 'T3' => true, 'T5' => true, 'T80C' => true],
+    'Viar' => ['Cross X' => true, 'Karya' => true, 'Vior 125' => true, 'VixR' => true],
+    'Volta' => ['Eagle' => false, 'Mandala' => false, 'Virgo' => true, 'Volta 401' => true],
+    'WMOTO' => ['Draco' => true, 'Greta' => true, 'Letbe Series-Neon' => true],
+    'Yadea' => ['GT20' => true, 'T8' => true, 'VELAX' => true],
+    'Yamaha' => ['Aerox' => true, 'Byson' => true, 'Fazzio' => true, 'Fino' => true, 'Force' => true, 'Freego' => true, 'Gear' => true, 'Grand Filano' => true, 'Jupiter' => true, 'Lexi' => true, 'Majesty' => true, 'Mio' => true, 'MT 15' => true, 'MT 25' => true, 'MX King' => true, 'NMAX' => true, 'R1' => true, 'R25' => true, 'RX' => true, 'Scorpio' => true, 'Soul GT' => true, 'Vega R' => true, 'Vega ZR' => true, 'Vixion' => true, 'WR 155 R' => true, 'WR 250' => true, 'X-Ride' => true, 'Xabre' => true, 'Xeon' => true, 'Xmax' => true, 'XSR' => true, 'YZ Series' => true, 'YZF R15' => true, 'YZF R25' => true, 'YZR 125' => true],
+];

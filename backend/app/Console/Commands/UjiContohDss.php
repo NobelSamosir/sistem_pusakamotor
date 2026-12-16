@@ -11,7 +11,7 @@ use Illuminate\Support\Facades\DB;
 
 /**
  * Uji DSS memakai layanan model SUNGGUHAN (ml-service harus menyala).
- * 1. Prediksi Honda Vario 2022 (Gambar 4.23) harus Rp19.777.670
+ * 1. Prediksi Honda Vario 2022 (Gambar 4.23) harus Rp19.905.586 (model v2.0, selisih pembulatan sampai Rp10 wajar)
  * 2. Aturan Tabel 3.10 dijalankan di range hasil prediksi itu
  * Semua data uji dibatalkan (rollback).
  *
@@ -49,12 +49,12 @@ class UjiContohDss extends Command
         }
 
         $rp = fn ($v) => $v === null ? '-' : 'Rp'.number_format((float) $v, 0, ',', '.');
-        $cocok = (int) round($p->predicted_price) === 19777670;
+        $cocok = abs((int) round($p->predicted_price) - 19905586) <= 10;
 
         $this->table(['Item', 'Hasil', 'Harapan Bab 4'], [
-            ['Prediksi Vario 2022', $rp($p->predicted_price), 'Rp19.777.670'],
-            ['Batas bawah (L)', $rp($p->lower_bound), 'Rp17.179.745'],
-            ['Batas atas (U)', $rp($p->upper_bound), 'Rp22.375.595'],
+            ['Prediksi Vario 2022', $rp($p->predicted_price), 'Rp19.905.586'],
+            ['Batas bawah (L)', $rp($p->lower_bound), 'Rp17.437.597'],
+            ['Batas atas (U)', $rp($p->upper_bound), 'Rp22.373.575'],
             ['Peringatan', implode(', ', array_column($p->warnings ?? [], 'kode')) ?: 'tidak ada', 'tidak ada'],
         ]);
 

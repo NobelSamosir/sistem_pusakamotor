@@ -2,8 +2,10 @@
 
 namespace App\Http\Controllers\Api;
 
+use App\Models\MasterOption;
 use App\Http\Controllers\Controller;
 use App\Models\Motorcycle;
+use App\Models\Setting;
 use App\Models\PricePrediction;
 use App\Models\PriceRecommendation;
 use App\Services\Dss\DssService;
@@ -20,12 +22,8 @@ class DssController extends Controller
     {
         return response()->json([
             'metadata' => $ml->metadata(),
-            'showroom' => [
-                'seller_type' => config('pusaka.seller_type'),
-                'provinsi' => config('pusaka.provinsi'),
-                'kota' => config('pusaka.kota'),
-            ],
-            'default_markup' => config('pusaka.default_markup'),
+            'showroom' => Setting::showroom(),
+            'default_markup' => Setting::defaultMarkup(),
         ]);
     }
 
@@ -60,7 +58,7 @@ class DssController extends Controller
         );
     }
 
-    /** DSS pembelian: karakteristik motor + PL + estimasi servis + harga tawaran penjual. */
+    /** DSS pembelian: karakteristik motor + PL + estimasi servis + harga tawaran penjual (boleh kosong). */
     public function purchase(Request $request, DssService $dss): JsonResponse
     {
         $data = $request->validate($this->motorRules() + [
@@ -68,15 +66,16 @@ class DssController extends Controller
             // Perkiraan biaya servis/pajak yang dibayar showroom (bisa berubah)
             'estimated_service_cost' => ['required', 'numeric', 'min:0'],
             // Potongan yang disepakati dari uang penjual (boleh 0)
-            'seller_deduction' => ['nullable', 'numeric', 'min:0', 'lt:offer_price'],
-            'offer_price' => ['required', 'numeric', 'gt:0'],
+            'seller_deduction' => array_merge(['nullable', 'numeric', 'min:0'], $request->filled('offer_price') ? ['lt:offer_price'] : []),
+            // Harga tawaran penjual boleh kosong: DSS menampilkan batas harga beli saja
+            'offer_price' => ['nullable', 'numeric', 'gt:0'],
         ]);
 
         $rec = $dss->purchase(
             $data,
             (string) $data['target_markup'],
             (string) $data['estimated_service_cost'],
-            (string) $data['offer_price'],
+            isset($data['offer_price']) ? (string) $data['offer_price'] : null,
             $request->user()->id,
             (string) ($data['seller_deduction'] ?? 0),
         );
@@ -108,8 +107,8 @@ class DssController extends Controller
     private function motorRules(): array
     {
         return [
-            'brand' => ['required', 'string', 'max:50'],
-            'model' => ['required', 'string', 'max:100'],
+            'brand' => ['required', 'string', 'max:50', MasterOption::rule('merek')],
+            'model' => ['required', 'string', 'max:100', MasterOption::rule('model')],
             'year' => ['required', 'integer', 'between:1970,'.(date('Y') + 1)],
             'transmission' => ['required', 'string', 'max:30'],
             'engine_capacity' => ['required', 'string', 'max:30'],

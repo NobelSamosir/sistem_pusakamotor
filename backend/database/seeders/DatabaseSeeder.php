@@ -15,6 +15,7 @@ class DatabaseSeeder extends Seeder
             RoleSeeder::class,
             UserSeeder::class,
             AccountSeeder::class,
+            MasterDataSeeder::class,
             MlModelSeeder::class,
         ]);
     }

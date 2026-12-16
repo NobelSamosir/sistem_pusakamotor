@@ -1,6 +1,9 @@
 <?php
 
 use App\Http\Controllers\Api\AccountController;
+use App\Http\Controllers\Api\MasterOptionController;
+use App\Http\Controllers\Api\MediaController;
+use App\Http\Controllers\Api\SettingController;
 use App\Http\Controllers\Api\AuthController;
 use App\Http\Controllers\Api\CustomerController;
 use App\Http\Controllers\Api\DashboardController;
@@ -25,10 +28,24 @@ use Illuminate\Support\Facades\Route;
 */
 
 Route::post('/login', [AuthController::class, 'login'])->middleware('throttle:10,1');
+Route::post('/login/otp', [AuthController::class, 'verifyLoginOtp'])->middleware('throttle:10,1');
+Route::post('/login/otp/resend', [AuthController::class, 'resendLoginOtp'])->middleware('throttle:5,1');
+Route::post('/password/forgot', [AuthController::class, 'forgotPassword'])->middleware('throttle:5,1');
+Route::post('/password/reset', [AuthController::class, 'resetPassword'])->middleware('throttle:10,1');
+
+// Tanpa login: profil singkat dan gambar (dipakai halaman login dan tag <img>)
+Route::get('/showroom', [MediaController::class, 'showroom']);
+Route::get('/media/logo', [MediaController::class, 'logo']);
+Route::get('/media/motor/{motorcycle}', [MediaController::class, 'motor']);
 
 Route::middleware('auth:sanctum')->group(function () {
     // Autentikasi
     Route::get('/me', [AuthController::class, 'me']);
+    Route::put('/me', [AuthController::class, 'updateMe']);
+    Route::put('/me/password', [AuthController::class, 'changePassword']);
+    Route::post('/me/email/code', [AuthController::class, 'requestEmailCode'])->middleware('throttle:5,1');
+    Route::put('/me/email', [AuthController::class, 'verifyEmail']);
+    Route::put('/me/otp', [AuthController::class, 'toggleOtp']);
     Route::post('/logout', [AuthController::class, 'logout']);
 
     // Dashboard
@@ -39,10 +56,22 @@ Route::middleware('auth:sanctum')->group(function () {
     Route::apiResource('customers', CustomerController::class);
     Route::get('/accounts', [AccountController::class, 'index']);
 
+    // Pengaturan: kode rekening, data master dropdown, pengaturan umum
+    Route::post('/accounts', [AccountController::class, 'store']);
+    Route::put('/accounts/{account}', [AccountController::class, 'update']);
+    Route::get('/master/options', [MasterOptionController::class, 'options']);
+    Route::apiResource('master-options', MasterOptionController::class)->except('show');
+    Route::get('/settings', [SettingController::class, 'index']);
+    Route::put('/settings/profile', [SettingController::class, 'updateProfile']);
+    Route::post('/settings/logo', [SettingController::class, 'uploadLogo']);
+    Route::delete('/settings/logo', [SettingController::class, 'deleteLogo']);
+
     // Unit motor (dibuat lewat pembelian, bukan form terpisah)
     Route::get('/motorcycles', [MotorcycleController::class, 'index']);
     Route::get('/motorcycles/{motorcycle}', [MotorcycleController::class, 'show']);
     Route::put('/motorcycles/{motorcycle}', [MotorcycleController::class, 'update']);
+    Route::post('/motorcycles/{motorcycle}/photo', [MotorcycleController::class, 'uploadPhoto']);
+    Route::delete('/motorcycles/{motorcycle}/photo', [MotorcycleController::class, 'deletePhoto']);
 
     // Transaksi
     Route::get('/purchases', [PurchaseController::class, 'index']);
@@ -87,6 +116,12 @@ Route::middleware('auth:sanctum')->group(function () {
     Route::post('/supplies', [SupplyController::class, 'store']);
     Route::put('/supplies/{supply}', [SupplyController::class, 'update']);
     Route::delete('/supplies/{supply}', [SupplyController::class, 'destroy']);
+    Route::post('/supplies/usages', [SupplyController::class, 'storeUsage']);
+    Route::put('/supplies/usages/{usage}', [SupplyController::class, 'updateUsage']);
+    Route::delete('/supplies/usages/{usage}', [SupplyController::class, 'destroyUsage']);
+    Route::get('/supplies/count-preview', [SupplyController::class, 'countPreview']);
+    Route::post('/supplies/counts', [SupplyController::class, 'storeCount']);
+    Route::delete('/supplies/counts/{count}', [SupplyController::class, 'destroyCount']);
 
     // Jurnal
     Route::get('/journals', [JournalController::class, 'index']);
@@ -110,6 +145,7 @@ Route::middleware('auth:sanctum')->group(function () {
         Route::get('/purchases-sales', [ReportController::class, 'purchasesSales']);
         Route::get('/income-statement', [ReportController::class, 'incomeStatement']);
         Route::get('/balance-sheet', [ReportController::class, 'balanceSheet']);
+        Route::get('/equity-changes', [ReportController::class, 'equityChanges']);
         Route::get('/cash-flow', [ReportController::class, 'cashFlow']);
     });
 });

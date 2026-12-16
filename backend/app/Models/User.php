@@ -24,6 +24,8 @@ class User extends Authenticatable
             'email_verified_at' => 'datetime',
             'password' => 'hashed',
             'is_active' => 'boolean',
+            'login_otp' => 'boolean',
+            'otp_email_verified_at' => 'datetime',
         ];
     }
 

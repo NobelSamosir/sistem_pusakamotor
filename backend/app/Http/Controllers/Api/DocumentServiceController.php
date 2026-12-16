@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers\Api;
 
+use App\Models\MasterOption;
 use App\Http\Controllers\Controller;
 use App\Models\DocumentService;
 use App\Services\DocumentServiceService;
@@ -49,7 +50,7 @@ class DocumentServiceController extends Controller
         $data = $request->validate([
             'service_date' => ['required', 'date'],
             'description' => ['required', 'string', 'max:255'],
-            'service_type' => ['nullable', Rule::in(DocumentService::TYPES)],
+            'service_type' => ['nullable', MasterOption::rule('jenis_pendapatan')],
             'amount_received' => ['required', 'numeric', 'gt:0'],
             'amount_paid' => ['nullable', 'numeric', 'min:0'],
         ] + PartyResolver::rules('customer.', 'customers', false));

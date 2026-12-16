@@ -150,6 +150,8 @@ const badgeCls = {
   'Di atas pasar': 'bg-amber-100 text-amber-800',
   'Tidak disarankan': 'bg-rose-100 text-rose-700',
   'Berisiko rugi': 'bg-rose-100 text-rose-700',
+  'Perlu cek manual': 'bg-orange-100 text-orange-800',
+  'Acuan harga beli': 'bg-sky-100 text-sky-700',
 }
 
 export function Badge({ children }) {
@@ -247,8 +249,3 @@ export function useFlash(ms = 4000) {
   return [msg, setMsg]
 }
 
-/** Pilihan sumber dana biaya: kas atau stok perlengkapan. */
-export const sumberOptions = [
-  { value: 'kas', label: 'Kas (bayar tunai)' },
-  { value: 'perlengkapan', label: 'Stok perlengkapan' },
-]

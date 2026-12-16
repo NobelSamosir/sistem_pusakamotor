@@ -21,24 +21,30 @@ const tones = {
   'Layak dibeli': { box: 'border-emerald-200 bg-emerald-50', text: 'text-emerald-800' },
   'Margin tipis': { box: 'border-amber-200 bg-amber-50', text: 'text-amber-800' },
   'Tidak disarankan': { box: 'border-rose-200 bg-rose-50', text: 'text-rose-800' },
+  'Perlu cek manual': { box: 'border-orange-200 bg-orange-50', text: 'text-orange-800' },
+  'Acuan harga beli': { box: 'border-sky-200 bg-sky-50', text: 'text-sky-800' },
 }
 
 /** Skala harga kesepakatan: hijau = laba sesuai target, kuning = laba di bawah target, merah = berisiko rugi. */
 function ZonaBeli({ maxAgreed, lossLimit, offer }) {
-  const lo = Math.max(0, Math.min(maxAgreed * 0.8, offer * 0.95))
-  const hi = Math.max(lossLimit * 1.12, offer * 1.05)
+  const ada = offer !== null && offer !== undefined
+  const acuan = ada ? offer : maxAgreed
+  const lo = Math.max(0, Math.min(maxAgreed * 0.8, acuan * 0.95))
+  const hi = Math.max(lossLimit * 1.12, acuan * 1.05)
   const pos = (v) => `${Math.min(100, Math.max(0, ((v - lo) / (hi - lo)) * 100))}%`
   return (
     <div className="mt-6">
-      <p className="mb-8 text-sm font-medium text-slate-700">Posisi harga kesepakatan</p>
+      <p className="mb-8 text-sm font-medium text-slate-700">{ada ? 'Posisi harga kesepakatan' : 'Batas harga beli'}</p>
       <div className="relative h-4 rounded-full">
         <div className="absolute inset-y-0 left-0 rounded-l-full bg-emerald-400" style={{ width: pos(maxAgreed) }} />
         <div className="absolute inset-y-0 bg-amber-300" style={{ left: pos(maxAgreed), width: `calc(${pos(lossLimit)} - ${pos(maxAgreed)})` }} />
         <div className="absolute inset-y-0 right-0 rounded-r-full bg-rose-400" style={{ left: pos(lossLimit) }} />
-        <div className="absolute -top-7 -translate-x-1/2 text-center" style={{ left: pos(offer) }}>
-          <p className="whitespace-nowrap text-xs font-semibold text-slate-800">Kesepakatan {rupiah(offer)}</p>
-          <div className="mx-auto mt-0.5 h-9 w-1 rounded bg-slate-900" />
-        </div>
+        {ada && (
+          <div className="absolute -top-7 -translate-x-1/2 text-center" style={{ left: pos(offer) }}>
+            <p className="whitespace-nowrap text-xs font-semibold text-slate-800">Kesepakatan {rupiah(offer)}</p>
+            <div className="mx-auto mt-0.5 h-9 w-1 rounded bg-slate-900" />
+          </div>
+        )}
         <div className="absolute top-6 -translate-x-1/2 text-center text-xs text-slate-600" style={{ left: pos(maxAgreed) }}>
           <div className="mx-auto mb-1 h-2 w-px bg-slate-500" />Maksimal<br /><b>{rupiah(maxAgreed)}</b>
         </div>
@@ -60,23 +66,28 @@ function HasilBeli({ rec, onRecord }) {
   const r = rec.rules || {}
   const L = Number(p.lower_bound), P = Number(p.predicted_price), U = Number(p.upper_bound)
   const pl = Number(rec.target_markup)
-  const offer = Number(rec.offer_price)
+  const adaTawaran = rec.offer_price !== null && rec.offer_price !== undefined && rec.offer_price !== ''
+  const offer = adaTawaran ? Number(rec.offer_price) : null
   const servis = Number(rec.estimated_service_cost)
   const cut = Number(rec.seller_deduction || 0)
   const maxAgreed = Number(rec.max_purchase_price)
   const maxPaid = Number(r.max_paid_to_seller ?? maxAgreed - cut)
   const lossAgreed = Number(r.loss_limit ?? L - servis + cut)
-  const paid = offer - cut
+  const paid = adaTawaran ? offer - cut : maxPaid // tanpa tawaran: hitung di batas harga beli
   const modal = paid + servis
   const target = modal * (1 + pl)
-  const capTarget = Number(r.service_cap_target ?? L / (1 + pl) - paid)
+  const capTarget = adaTawaran ? Number(r.service_cap_target ?? L / (1 + pl) - paid) : 0
   const plTeks = persen(pl, 0)
   const status = rec.decision_status
   const t = tones[status] || tones['Tidak disarankan']
   const juta = (v) => `Rp${(v / 1e6).toLocaleString('id-ID', { maximumFractionDigits: 1 })} jt`
 
-  const judul = { 'Layak dibeli': 'Layak dibeli', 'Margin tipis': 'Boleh, tapi tawar lagi', 'Tidak disarankan': 'Jangan dibeli di harga ini' }[status] || status
-  const kalimat = status === 'Layak dibeli'
+  const judul = { 'Layak dibeli': 'Layak dibeli', 'Margin tipis': 'Boleh, tapi tawar lagi', 'Tidak disarankan': adaTawaran ? 'Jangan dibeli di harga ini' : 'Tidak disarankan', 'Perlu cek manual': 'Perlu cek manual', 'Acuan harga beli': 'Batas harga beli' }[status] || status
+  const kalimat = status === 'Acuan harga beli'
+    ? `Tawar paling tinggi ${rupiah(maxAgreed)}. Di harga itu showroom tetap untung ${plTeks} walaupun motor laku di harga pasar terendah.`
+    : status === 'Perlu cek manual'
+    ? `Prediksi kurang andal untuk motor ini (harga di atas Rp50 juta atau motor belum ada di data latih). Hitungan otomatis: ${r.automatic_status || '-'}. Bandingkan dulu dengan harga pasar secara manual sebelum memutuskan.`
+    : status === 'Layak dibeli'
     ? `Harga ${rupiah(offer)} aman. Batas paling tinggi ${rupiah(maxAgreed)}.`
     : status === 'Margin tipis'
       ? `Masih untung, tapi di bawah ${plTeks}. Tawar turun ke ${rupiah(maxAgreed)}.`
@@ -99,12 +110,20 @@ function HasilBeli({ rec, onRecord }) {
       <div className={`rounded-xl border p-5 ${t.box}`}>
         <p className={`text-2xl font-bold ${t.text}`}>{judul}</p>
         <p className="mt-1 text-slate-700">{kalimat}</p>
-        <div className="mt-4 grid gap-3 md:grid-cols-3">
-          <Angka label="Bayar ke penjual" value={rupiah(paid)} note={`${rupiah(offer)} dipotong servis ${rupiah(cut)}`} />
-          <Angka label="Modal motor" value={rupiah(modal)} note="uang ke penjual + servis" />
-          <Angka label={`Jual minimal (untung ${plTeks})`} value={rupiah(target)} note={`harga pasar ${juta(L)} sampai ${juta(U)}`} />
-        </div>
-        {status !== 'Tidak disarankan' && capTarget > 0 && (
+        {adaTawaran ? (
+          <div className="mt-4 grid gap-3 md:grid-cols-3">
+            <Angka label="Bayar ke penjual" value={rupiah(paid)} note={`${rupiah(offer)} dipotong servis ${rupiah(cut)}`} />
+            <Angka label="Modal motor" value={rupiah(modal)} note="uang ke penjual + servis" />
+            <Angka label={`Jual minimal (untung ${plTeks})`} value={rupiah(target)} note={`harga pasar ${juta(L)} sampai ${juta(U)}`} />
+          </div>
+        ) : (
+          <div className="mt-4 grid gap-3 md:grid-cols-3">
+            <Angka label="Harga penawaran maksimal" value={rupiah(maxAgreed)} note="sebelum dipotong perkiraan biaya" />
+            <Angka label="Bayar ke penjual maksimal" value={rupiah(maxPaid)} note={`dipotong perkiraan biaya ${rupiah(cut)}`} />
+            <Angka label="Harga pasar" value={`${juta(L)} sampai ${juta(U)}`} note={`prediksi ${rupiah(P)}`} />
+          </div>
+        )}
+        {status !== 'Tidak disarankan' && status !== 'Perlu cek manual' && capTarget > 0 && (
           <p className="mt-3 text-sm text-slate-600">Tetap untung {plTeks} selama biaya servis tidak lebih dari {rupiah(capTarget)}.</p>
         )}
       </div>
@@ -123,11 +142,10 @@ function HasilBeli({ rec, onRecord }) {
               <tr><td className="py-2 text-slate-600">Harga kesepakatan maksimal = L ÷ {(1 + pl).toLocaleString('id-ID')}</td><td className="py-2 text-right font-semibold">{rupiah(maxAgreed)}</td></tr>
               <tr><td className="py-2 text-slate-600">Bayar ke penjual paling banyak = maksimal − servis</td><td className="py-2 text-right font-semibold">{rupiah(maxPaid)}</td></tr>
               {skenarioLaba(L, P, U, modal).map(([nama, laba]) => (
-                <tr key={nama}><td className="py-2 text-slate-600">Laba bila laku di {nama}</td><td className={`py-2 text-right font-semibold ${laba < 0 ? 'text-rose-600' : 'text-emerald-700'}`}>{rupiah(laba)} ({persen(laba / modal)})</td></tr>
+                <tr key={nama}><td className="py-2 text-slate-600">Laba bila {adaTawaran ? '' : 'dibeli di harga maksimal dan '}laku di {nama}</td><td className={`py-2 text-right font-semibold ${laba < 0 ? 'text-rose-600' : 'text-emerald-700'}`}>{rupiah(laba)} ({persen(laba / modal)})</td></tr>
               ))}
             </tbody>
           </table>
-          <p className="text-xs text-slate-500">Biaya servis sebenarnya dicatat di menu Biaya Kendaraan, dan modal motor mengikuti biaya sebenarnya.</p>
         </div>
       </details>
 
@@ -158,7 +176,7 @@ function Beli() {
     e.preventDefault(); setBusy(true); setError('')
     try {
       const { data } = await api.post('/dss/purchase', {
-        ...motorPayload(motor), target_markup: plValue / 100, estimated_service_cost: service || 0, seller_deduction: service || 0, offer_price: offer, // servis/pajak dipotong dari uang penjual
+        ...motorPayload(motor), target_markup: plValue / 100, estimated_service_cost: service || 0, seller_deduction: service || 0, offer_price: offer || null, // servis/pajak dipotong dari uang penjual
       })
       setRec(data)
     } catch (err) { setError(errorMessage(err)) } finally { setBusy(false) }
@@ -171,9 +189,9 @@ function Beli() {
         <form onSubmit={submit}>
           <MotorFields value={motor} onChange={setMotor} />
           <div className="mt-5 grid gap-4 border-t border-slate-100 pt-5 md:grid-cols-3">
-            <Input label="Persentase laba diharapkan / PL (%)" type="number" min="0" max="100" step="0.5" placeholder={String(defaultMarkup * 100)} value={pl} onChange={(e) => setPl(e.target.value)} hint="Persen laba terhadap modal (HPP)" />
-            <MoneyInput label="Perkiraan biaya servis/pajak" value={service} onChange={setService} hint="Dipotong dari uang yang diterima penjual" />
-            <MoneyInput label="Harga kesepakatan / tawaran penjual" value={offer} onChange={setOffer} required hint="Sebelum dipotong servis/pajak" />
+            <Input label="Persentase laba diharapkan / PL (%)" type="number" min="0" max="100" step="0.5" placeholder={String(defaultMarkup * 100)} value={pl} onChange={(e) => setPl(e.target.value)} />
+            <MoneyInput label="Perkiraan biaya servis/pajak" value={service} onChange={setService} />
+            <MoneyInput label="Harga tawaran penjual (opsional)" value={offer} onChange={setOffer} />
           </div>
           <div className="mt-5 flex justify-end"><Button disabled={busy}>{busy ? 'Menghitung...' : 'Hitung rekomendasi beli'}</Button></div>
         </form>
@@ -209,6 +227,7 @@ function Jual({ initialMotor }) {
     'Sesuai pasar': 'Harga target berada di dalam range harga pasar, jadi harga target dapat langsung dipakai.',
     'Di atas pasar': 'Harga target melebihi harga pasar tertinggi, jadi sistem menyarankan batas atas (U) agar motor tetap kompetitif.',
     'Berisiko rugi': 'HPP sudah melebihi harga pasar tertinggi. Tidak ada rekomendasi otomatis; keputusan harga ada pada pemilik.',
+    'Perlu cek manual': 'Prediksi kurang andal untuk motor ini (harga di atas Rp50 juta atau motor belum ada di data latih), jadi tidak ada rekomendasi otomatis. Bandingkan dengan harga pasar secara manual.',
   }
 
   return (
@@ -217,7 +236,7 @@ function Jual({ initialMotor }) {
         <Alert>{error}</Alert>
         <form onSubmit={submit} className="grid gap-4 md:grid-cols-3">
           <div className="md:col-span-2"><MotorPicker value={motorId} onChange={(v) => { setMotorId(v); setRec(null) }} /></div>
-          <Input label="PL (%)" type="number" min="0" max="100" step="0.5" placeholder={String(defaultMarkup * 100)} value={pl} onChange={(e) => setPl(e.target.value)} hint="Persen laba terhadap HPP" />
+          <Input label="PL (%)" type="number" min="0" max="100" step="0.5" placeholder={String(defaultMarkup * 100)} value={pl} onChange={(e) => setPl(e.target.value)} />
           <div className="md:col-span-3 flex justify-end"><Button disabled={busy || !motorId}>{busy ? 'Menghitung...' : 'Hitung rekomendasi jual'}</Button></div>
         </form>
       </Card>
@@ -231,9 +250,14 @@ function Jual({ initialMotor }) {
             <Info label="HPP unit (dari SIA)" value={rupiah(rec.hpp)} />
             <Info label={`Harga target (HPP x ${(1 + Number(rec.target_markup)).toLocaleString('id-ID')})`} value={rupiah(rec.target_price)} />
             <Info label="Rekomendasi harga jual" value={rec.recommended_price ? rupiah(rec.recommended_price) : 'Keputusan pemilik'} strong />
-            <Info label="Perkiraan laba / margin" value={rec.expected_profit ? `${rupiah(rec.expected_profit)} (${persen(rec.expected_margin)})` : '-'} />
+            <Info label="Perkiraan laba (untung dari modal)" value={rec.expected_profit ? `${rupiah(rec.expected_profit)} (${persen(rec.expected_margin)})` : '-'} />
           </div>
           <p className="mt-4 text-sm text-slate-600">{ket[rec.decision_status]}</p>
+          {rec.rules?.automatic_status && (
+            <p className="mt-1 text-xs text-slate-500">
+              Hitungan otomatis sebagai acuan: {rec.rules.automatic_status}{rec.rules.automatic_recommended_price ? `, harga ${rupiah(rec.rules.automatic_recommended_price)}` : ''}.
+            </p>
+          )}
           {rec.recommended_price && (
             <div className="mt-5 flex justify-end">
               <Button onClick={() => navigate(`/penjualan?motor=${motorId}&harga=${Math.round(rec.recommended_price)}`)}>Catat penjualan dengan harga ini</Button>

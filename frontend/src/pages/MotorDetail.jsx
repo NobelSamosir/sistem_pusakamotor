@@ -1,8 +1,9 @@
 import { useState } from 'react'
-import { Link, useParams } from 'react-router-dom'
+import { Link, useLocation, useParams } from 'react-router-dom'
 import api, { errorMessage } from '../lib/api'
 import MotorFields, { emptyMotor, motorPayload } from '../components/MotorFields'
 import { useSave } from '../components/confirm'
+import PhotoPicker from '../components/PhotoPicker'
 import useFetch from '../lib/useFetch'
 import { persen, rupiah, tanggal } from '../lib/format'
 import { Alert, Badge, Button, Card, Input, Loading, PageHeader, Table, Textarea } from '../components/ui'
@@ -90,6 +91,7 @@ export default function MotorDetail() {
       )}
       <div className="grid gap-6 lg:grid-cols-3">
         <Card title="Identitas dan karakteristik">
+          <FotoMotor m={m} reload={reload} />
           <Row k="Status" v={<Badge>{m.status}</Badge>} />
           <Row k="Nomor mesin" v={m.engine_number} />
           <Row k="Nomor polisi" v={m.license_plate || '-'} />
@@ -124,7 +126,7 @@ export default function MotorDetail() {
             <div className="mt-4 grid gap-3 md:grid-cols-4">
               <div><p className="text-xs text-slate-500">Harga jual</p><p className="font-semibold">{rupiah(m.sale.sale_price)}</p></div>
               <div><p className="text-xs text-slate-500">Laba kotor</p><p className="font-semibold text-emerald-700">{rupiah(m.sale.gross_profit)}</p></div>
-              <div><p className="text-xs text-slate-500">Margin</p><p className="font-semibold">{persen(m.sale.gross_profit / m.sale.sale_price)}</p></div>
+              <div><p className="text-xs text-slate-500">Untung dari modal</p><p className="font-semibold">{persen(m.sale.gross_profit / m.sale.hpp_amount)}</p></div>
               <div><p className="text-xs text-slate-500">Pembeli</p><p className="font-semibold">{m.sale.customer?.customer_name} · {tanggal(m.sale.sale_date)}</p></div>
               {m.sale.sale_type === 'kredit' && (
                 <p className="md:col-span-4 text-sm text-sky-800">
@@ -149,6 +151,42 @@ export default function MotorDetail() {
           empty="Belum ada rekomendasi untuk unit ini."
         />
       </Card>
+    </div>
+  )
+}
+
+/** Foto utama motor di halaman detail: unggah, ganti, atau hapus. */
+function FotoMotor({ m, reload }) {
+  const location = useLocation()
+  const [busy, setBusy] = useState(false)
+  const [err, setErr] = useState(location.state?.fotoGagal ? `Pembelian tersimpan, tetapi foto gagal diunggah: ${location.state.fotoGagal}` : '')
+  const unggah = async (file) => {
+    setBusy(true); setErr('')
+    try {
+      const body = new FormData(); body.append('photo', file)
+      await api.post(`/motorcycles/${m.id}/photo`, body, { headers: { 'Content-Type': 'multipart/form-data' } })
+      reload()
+    } catch (e) { setErr(errorMessage(e)) } finally { setBusy(false) }
+  }
+  const hapus = async () => {
+    setBusy(true); setErr('')
+    try { await api.delete(`/motorcycles/${m.id}/photo`); reload() } catch (e) { setErr(errorMessage(e)) } finally { setBusy(false) }
+  }
+  return (
+    <div className="mb-4">
+      {m.photo_url && <img src={m.photo_url} alt={`${m.brand} ${m.model}`} className="mb-3 aspect-[4/3] w-full rounded-lg object-cover" />}
+      <Alert>{err}</Alert>
+      {m.photo_url ? (
+        <div className="flex gap-2">
+          <label className="cursor-pointer rounded-lg border border-slate-300 px-3 py-1.5 text-sm font-medium text-slate-700 hover:bg-slate-50">
+            {busy ? 'Mengunggah...' : 'Ganti foto'}
+            <input type="file" accept="image/jpeg,image/png,image/webp" className="hidden" disabled={busy} onChange={(e) => { const f = e.target.files?.[0]; e.target.value = ''; if (f) unggah(f) }} />
+          </label>
+          <button type="button" disabled={busy} onClick={hapus} className="rounded-lg px-3 py-1.5 text-sm font-medium text-rose-600 hover:bg-rose-50">Hapus foto</button>
+        </div>
+      ) : (
+        <PhotoPicker busy={busy} onPick={unggah} onError={setErr} />
+      )}
     </div>
   )
 }
