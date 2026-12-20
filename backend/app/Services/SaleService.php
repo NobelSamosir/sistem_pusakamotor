@@ -8,6 +8,7 @@ use App\Models\CustomerDeposit;
 use App\Models\JournalEntry;
 use App\Models\Motorcycle;
 use App\Models\Sale;
+use App\Models\VehicleCost;
 use Illuminate\Support\Facades\DB;
 
 /**
@@ -17,16 +18,19 @@ use Illuminate\Support\Facades\DB;
  *   Dr Kas                        uang yang diterima hari ini
  *   Dr Uang Muka Pelanggan        tanda jadi yang sudah dibayar sebelumnya (jika ada)
  *   Dr Piutang Pembiayaan         sisa harga yang akan dicairkan leasing (kredit)
+ *   Dr Persediaan Kendaraan       nilai tukar motor lama pelanggan (tukar tambah, jika ada)
  *      Cr Pendapatan Penjualan Kendaraan   harga jual
+ * Bila nilai tukar lebih besar dari sisa yang harus dibayar, showroom membayar selisihnya (Cr Kas).
  * Jurnal HPP: Dr HPP / Cr Persediaan Kendaraan
  */
 class SaleService
 {
-    public function __construct(private JournalService $journal, private HppService $hpp) {}
+    public function __construct(private JournalService $journal, private HppService $hpp, private PurchaseService $purchases) {}
 
     /**
      * @param array $data motorcycle_id, customer_id, sale_date, sale_price, sale_type (tunai|kredit),
-     *                    leasing_company?, down_payment?, deposit_id?, payment_method?, notes?
+     *                    leasing_company?, down_payment?, deposit_id?, payment_method?, notes?,
+     *                    trade_in? = [motorcycle => data motor lama, value, supplier_id, recommendation_id?]
      */
     public function create(array $data, ?int $userId = null): Sale
     {
@@ -67,6 +71,15 @@ class SaleService
             }
             $depositAmt = $deposit ? Money::of($deposit->amount) : Money::of(0);
 
+            // Tukar tambah: nilai motor lama pelanggan dipakai sebagai sebagian pembayaran
+            $tradeIn = Money::of(0);
+            if (! empty($data['trade_in'])) {
+                $tradeIn = Money::of($data['trade_in']['value'] ?? 0);
+                if (! $tradeIn->isPositive()) {
+                    throw new BusinessRuleException('Nilai tukar motor lama harus lebih dari 0.');
+                }
+            }
+
             // Tunai atau kredit
             $type = $data['sale_type'] ?? Sale::TUNAI;
             $downPayment = null;
@@ -79,17 +92,20 @@ class SaleService
                 if ($downPayment->isNegative() || $downPayment->isGreaterThanOrEqualTo($salePrice)) {
                     throw new BusinessRuleException('Uang muka (DP) kredit harus lebih dari atau sama dengan 0 dan lebih kecil dari harga jual.');
                 }
-                if ($downPayment->isLessThan($depositAmt)) {
-                    throw new BusinessRuleException('DP kredit lebih kecil dari tanda jadi yang sudah dibayar pelanggan.');
+                if ($downPayment->isLessThan($depositAmt->plus($tradeIn))) {
+                    throw new BusinessRuleException($tradeIn->isPositive()
+                        ? 'DP kredit lebih kecil dari tanda jadi ditambah nilai tukar motor lama. Nilai tukar dihitung sebagai bagian dari DP.'
+                        : 'DP kredit lebih kecil dari tanda jadi yang sudah dibayar pelanggan.');
                 }
                 $financed = $salePrice->minus($downPayment);
-                $cashNow = $downPayment->minus($depositAmt);
+                $cashNow = $downPayment->minus($depositAmt)->minus($tradeIn);
             } else {
                 $type = Sale::TUNAI;
                 if ($depositAmt->isGreaterThan($salePrice)) {
                     throw new BusinessRuleException('Tanda jadi lebih besar dari harga jual.');
                 }
-                $cashNow = $salePrice->minus($depositAmt);
+                // Bisa minus bila nilai tukar lebih besar dari sisa harga: showroom membayar selisihnya
+                $cashNow = $salePrice->minus($depositAmt)->minus($tradeIn);
             }
 
             $hpp = $this->hpp->forMotorcycle($motorcycle);
@@ -113,7 +129,20 @@ class SaleService
                 'financed_amount' => $type === Sale::KREDIT ? Money::str($financed) : null,
                 'disbursement_status' => $type === Sale::KREDIT ? 'menunggu' : null,
                 'deposit_applied' => Money::str($depositAmt),
+                'trade_in_value' => Money::str($tradeIn),
             ]);
+
+            // Motor lama masuk stok sebagai pembelian (tanpa jurnal pembelian sendiri)
+            $oldMotor = null;
+            if ($tradeIn->isPositive()) {
+                $oldMotor = $this->purchases->create($data['trade_in']['motorcycle'], [
+                    'supplier_id' => $data['trade_in']['supplier_id'],
+                    'purchase_date' => $date,
+                    'purchase_price' => Money::str($tradeIn),
+                    'trade_in_sale_id' => $sale->id,
+                    'notes' => "Tukar tambah dari penjualan {$sale->sale_number}",
+                ], $userId, $data['trade_in']['recommendation_id'] ?? null)->motorcycle;
+            }
 
             $motorcycle->update(['status' => Motorcycle::STATUS_TERJUAL]);
             $deposit?->update(['status' => CustomerDeposit::DIPAKAI, 'sale_id' => $sale->id, 'closed_at' => $date, 'motorcycle_id' => $motorcycle->id]);
@@ -123,6 +152,10 @@ class SaleService
             if ($cashNow->isPositive()) {
                 $lines[] = ['account' => Account::KAS, 'debit' => Money::str($cashNow)];
             }
+            if ($oldMotor) {
+                $lines[] = ['account' => Account::PERSEDIAAN, 'debit' => Money::str($tradeIn),
+                    'memo' => "Tukar tambah {$oldMotor->vehicle_code} {$oldMotor->brand} {$oldMotor->model} {$oldMotor->year}"];
+            }
             if ($depositAmt->isPositive()) {
                 $lines[] = ['account' => Account::UANG_MUKA, 'debit' => Money::str($depositAmt), 'memo' => $deposit->deposit_number];
             }
@@ -130,9 +163,13 @@ class SaleService
                 $lines[] = ['account' => Account::PIUTANG_LEASING, 'debit' => Money::str($financed), 'memo' => $data['leasing_company']];
             }
             $lines[] = ['account' => Account::PENDAPATAN, 'credit' => $sale->sale_price];
+            if ($cashNow->isNegative()) {
+                $lines[] = ['account' => Account::KAS, 'credit' => Money::str($cashNow->negated()), 'memo' => 'Selisih tukar tambah dibayar ke pelanggan'];
+            }
 
             $jenis = $type === Sale::KREDIT ? "kredit ({$data['leasing_company']})" : 'tunai';
-            $this->journal->post($date, "Penjualan {$jenis} {$label}",
+            $tt = $oldMotor ? " dengan tukar tambah {$oldMotor->vehicle_code}" : '';
+            $this->journal->post($date, "Penjualan {$jenis} {$label}{$tt}",
                 JournalEntry::REF_SALE, $sale->id, $lines, $userId);
 
             $this->journal->post($date, "HPP penjualan {$label}", JournalEntry::REF_SALE, $sale->id, [
@@ -150,7 +187,23 @@ class SaleService
      */
     public function delete(Sale $sale): void
     {
-        DB::transaction(function () use ($sale) {
+        // Motor tukar tambah ikut dihapus, asal belum punya transaksi lain
+        $trade = $sale->tradeIn()->with('motorcycle')->first();
+        if ($trade) {
+            $old = $trade->motorcycle;
+            $kode = "Motor tukar tambah {$old->vehicle_code}";
+            if ($old->sale()->exists()) {
+                throw new BusinessRuleException("{$kode} sudah dijual lagi. Hapus penjualan motor itu terlebih dahulu.");
+            }
+            if ($old->deposits()->exists()) {
+                throw new BusinessRuleException("{$kode} sudah punya uang muka. Hapus uang mukanya terlebih dahulu.");
+            }
+            if (VehicleCost::where('motorcycle_id', $old->id)->exists()) {
+                throw new BusinessRuleException("{$kode} sudah punya biaya kendaraan. Hapus biayanya terlebih dahulu.");
+            }
+        }
+
+        DB::transaction(function () use ($sale, $trade) {
             foreach ([JournalEntry::REF_SALE, JournalEntry::REF_LEASING_DISBURSEMENT, JournalEntry::REF_LEASING_COMMISSION] as $ref) {
                 $this->journal->deleteForReference($ref, $sale->id);
             }
@@ -160,6 +213,9 @@ class SaleService
             Motorcycle::whereKey($sale->motorcycle_id)->update([
                 'status' => $deposit ? Motorcycle::STATUS_DIPESAN : Motorcycle::STATUS_TERSEDIA,
             ]);
+            if ($trade) {
+                $this->purchases->delete($trade, true);
+            }
             $sale->delete();
         });
     }

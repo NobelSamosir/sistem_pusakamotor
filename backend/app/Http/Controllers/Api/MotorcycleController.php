@@ -39,8 +39,13 @@ class MotorcycleController extends Controller
     {
         $motorcycle->load([
             'purchase.supplier',
+            // Motor yang masuk lewat tukar tambah: penjualan asal dan motor yang dibeli pelanggan
+            'purchase.tradeInSale:id,sale_number,sale_date,motorcycle_id',
+            'purchase.tradeInSale.motorcycle:id,vehicle_code,brand,model,year',
             'costs' => fn ($q) => $q->orderBy('cost_date'),
             'sale.customer',
+            'sale.tradeIn:id,trade_in_sale_id,motorcycle_id,purchase_price',
+            'sale.tradeIn.motorcycle:id,vehicle_code,brand,model,year',
             'deposits.customer',
             'predictions' => fn ($q) => $q->latest()->limit(10),
             'recommendations' => fn ($q) => $q->latest()->limit(10),

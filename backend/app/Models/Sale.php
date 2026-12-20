@@ -12,7 +12,7 @@ class Sale extends Model
         'sale_price', 'hpp_amount', 'gross_profit', 'payment_method', 'notes',
         'sale_type', 'leasing_company', 'down_payment', 'financed_amount', 'disbursement_status',
         'disbursed_at', 'leasing_commission', 'commission_received_at', 'deposit_applied',
-        
+        'trade_in_value',
     ];
 
     public const TUNAI = 'tunai';
@@ -23,6 +23,7 @@ class Sale extends Model
         return [
             'sale_date' => 'date',
             'sale_price' => 'decimal:2',
+            'trade_in_value' => 'decimal:2',
             'hpp_amount' => 'decimal:2',
             'gross_profit' => 'decimal:2',
             'down_payment' => 'decimal:2',
@@ -47,5 +48,11 @@ class Sale extends Model
     public function customer(): BelongsTo
     {
         return $this->belongsTo(Customer::class);
+    }
+
+    /** Pembelian motor lama pelanggan yang dipakai sebagai tukar tambah (jika ada). */
+    public function tradeIn(): \Illuminate\Database\Eloquent\Relations\HasOne
+    {
+        return $this->hasOne(Purchase::class, 'trade_in_sale_id');
     }
 }

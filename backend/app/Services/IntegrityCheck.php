@@ -12,7 +12,8 @@ class IntegrityCheck
 {
     /** tabel transaksi => [reference_type jurnal, kolom nomor/keterangan, label] */
     public const MAP = [
-        'purchases' => ['purchase', 'purchase_number', 'Pembelian'],
+        // Motor tukar tambah tidak punya jurnal pembelian (persediaannya masuk di jurnal penjualan)
+        'purchases' => ['purchase', 'purchase_number', 'Pembelian', 'trade_in_sale_id'],
         // Biaya lama: jurnal per item (batch_id kosong). Biaya baru: jurnal per kelompok.
         'vehicle_costs' => ['vehicle_cost', 'cost_category', 'Biaya kendaraan', 'batch_id'],
         'vehicle_cost_batches' => ['vehicle_cost_batch', 'batch_number', 'Biaya kendaraan (kelompok)'],

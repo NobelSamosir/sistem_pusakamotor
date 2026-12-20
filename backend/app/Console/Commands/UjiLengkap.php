@@ -24,6 +24,7 @@ use App\Services\Dss\DssRules;
 use App\Services\HppService;
 use App\Services\LeasingService;
 use App\Services\MediaService;
+use App\Services\IntegrityCheck;
 use App\Services\OtpService;
 use App\Mail\KodeOtpMail;
 use App\Services\Money;
@@ -377,6 +378,49 @@ class UjiLengkap extends Command
             $cek('Lupa sandi: kode salah ditolak', $auth('resetPassword', ['email' => 'uji-otp@contoh.test', 'code' => $kode() === '000000' ? '111111' : '000000', 'password' => 'SandiReset2026', 'password_confirmation' => 'SandiReset2026'])[0], 'ditolak');
             $cek('Lupa sandi: kode benar dan sandi baru disimpan', $auth('resetPassword', ['email' => 'uji-otp@contoh.test', 'code' => $kode(), 'password' => 'SandiReset2026', 'password_confirmation' => 'SandiReset2026'])[0], 'diterima');
             $cek('Lupa sandi: masuk dengan sandi baru, semua sesi lama keluar', (Hash::check('SandiReset2026', $u->fresh()->password) ? 'sandi baru' : 'sandi lama').' | sesi '.$u->tokens()->count(), 'sandi baru | sesi 0');
+
+            // Tukar tambah (Maret 2099): motor A dijual 20 jt, motor lama pelanggan dinilai 8 jt, tambah tunai 12 jt
+            $ttA = $S(PurchaseService::class)->create($m('UJITTA1', 'Honda', 'Scoopy', 2022), ['supplier_id' => $budi->id, 'purchase_date' => '2099-03-01', 'purchase_price' => 15000000])->motorcycle;
+            $lama = $m('UJITTLAMA1', 'Honda', 'Beat', 2018);
+            $baris = function (Sale $s) {
+                $e = JournalEntry::with('lines.account')->where('reference_type', JournalEntry::REF_SALE)->where('reference_id', $s->id)->orderBy('id')->first();
+                return $e->lines->map(fn ($l) => $l->account->account_code.(Money::of($l->debit)->isPositive() ? ' D ' : ' K ').Money::str(Money::of($l->debit)->plus(Money::of($l->credit))))->sort()->implode(', ');
+            };
+            $tolak('Tukar tambah: nilai tukar nol', fn() => $S(SaleService::class)->create(['motorcycle_id' => $ttA->id, 'customer_id' => $rina->id, 'sale_date' => '2099-03-02', 'sale_price' => 20000000,
+                'trade_in' => ['motorcycle' => $lama, 'value' => 0, 'supplier_id' => $budi->id]]));
+            $tolak('Tukar tambah kredit: DP lebih kecil dari nilai tukar', fn() => $S(SaleService::class)->create(['motorcycle_id' => $ttA->id, 'customer_id' => $rina->id, 'sale_date' => '2099-03-02', 'sale_price' => 20000000,
+                'sale_type' => 'kredit', 'leasing_company' => 'Adira Finance', 'down_payment' => 5000000, 'trade_in' => ['motorcycle' => $lama, 'value' => 8000000, 'supplier_id' => $budi->id]]));
+            $rinaJual = Supplier::create(['supplier_name' => 'UJI Rina']);
+            $tt1 = $S(SaleService::class)->create(['motorcycle_id' => $ttA->id, 'customer_id' => $rina->id, 'sale_date' => '2099-03-02', 'sale_price' => 20000000,
+                'trade_in' => ['motorcycle' => $lama, 'value' => 8000000, 'supplier_id' => $rinaJual->id]]);
+            $pLama = $tt1->tradeIn()->with('motorcycle')->first();
+            $cek('Tukar tambah: nilai tukar tersimpan di penjualan', $tt1->trade_in_value, '8000000.00');
+            $cek('Tukar tambah: motor lama masuk stok dengan kode PM', ($pLama && str_starts_with($pLama->motorcycle->vehicle_code, 'PM-') ? 'ya' : 'tidak').' | '.$pLama?->motorcycle->status, 'ya | '.Motorcycle::STATUS_TERSEDIA);
+            $cek('Tukar tambah: pembelian motor lama tercatat "tukar_tambah" seharga nilai tukar', $pLama?->payment_method.' | '.$pLama?->purchase_price, 'tukar_tambah | 8000000.00');
+            $cek('Tukar tambah: motor lama tanpa jurnal pembelian sendiri', JournalEntry::where('reference_type', JournalEntry::REF_PURCHASE)->where('reference_id', $pLama->id)->count(), 0);
+            $cek('Tukar tambah: jurnal penjualan Kas 12 jt + Persediaan 8 jt = Pendapatan 20 jt', $baris($tt1), '1101 D 12000000.00, 1201 D 8000000.00, 4101 K 20000000.00');
+            $cek('Tukar tambah: HPP motor lama = nilai tukar', (string) $S(HppService::class)->forMotorcycle($pLama->motorcycle), '8000000.00');
+            $cek('Tukar tambah: arus kas Maret hanya uang tunai 12 jt', $S(ReportService::class)->cashFlow('2099-03-01', '2099-03-31')['operating']['sales_receipts'], '12000000.00');
+            $cek('Tukar tambah: tidak ada masalah jurnal pembelian', collect($S(IntegrityCheck::class)->problems())->where('jenis', 'Pembelian')->count(), 0);
+            $tolak('Tukar tambah: pembelian motor lama tidak bisa diubah langsung', fn() => $S(PurchaseService::class)->update($pLama->fresh(), ['supplier_id' => $rinaJual->id, 'purchase_date' => '2099-03-02', 'purchase_price' => 9000000]));
+            $tolak('Tukar tambah: pembelian motor lama tidak bisa dihapus langsung', fn() => $S(PurchaseService::class)->delete($pLama->fresh()));
+            $bLama = $S(VehicleCostService::class)->create(['motorcycle_id' => $pLama->motorcycle_id, 'cost_date' => '2099-03-03', 'cost_category' => 'servis', 'amount' => 200000, 'hpp_included' => true]);
+            $tolak('Tukar tambah: penjualan tidak bisa dihapus bila motor lama sudah diberi biaya', fn() => $S(SaleService::class)->delete($tt1->fresh()));
+            $S(VehicleCostService::class)->delete($bLama);
+            $S(SaleService::class)->delete($tt1->fresh());
+            $cek('Tukar tambah dihapus: motor lama ikut terhapus, motor A kembali ke stok', (Motorcycle::where('frame_number', 'UJITTLAMA1')->exists() ? 'masih ada' : 'terhapus').' | '.$ttA->fresh()->status, 'terhapus | '.Motorcycle::STATUS_TERSEDIA);
+
+            // Nilai tukar lebih besar dari harga jual: showroom membayar selisihnya
+            $tt2 = $S(SaleService::class)->create(['motorcycle_id' => $ttA->id, 'customer_id' => $rina->id, 'sale_date' => '2099-03-04', 'sale_price' => 10000000,
+                'trade_in' => ['motorcycle' => $lama, 'value' => 12000000, 'supplier_id' => $rinaJual->id]]);
+            $cek('Tukar tambah: selisih 2 jt dibayar showroom (Kas kredit)', $baris($tt2), '1101 K 2000000.00, 1201 D 12000000.00, 4101 K 10000000.00');
+            $S(SaleService::class)->delete($tt2->fresh());
+
+            // Kredit: DP 10 jt termasuk motor lama 8 jt, tunai 2 jt, leasing 10 jt
+            $tt3 = $S(SaleService::class)->create(['motorcycle_id' => $ttA->id, 'customer_id' => $rina->id, 'sale_date' => '2099-03-05', 'sale_price' => 20000000,
+                'sale_type' => 'kredit', 'leasing_company' => 'Adira Finance', 'down_payment' => 10000000,
+                'trade_in' => ['motorcycle' => $lama, 'value' => 8000000, 'supplier_id' => $rinaJual->id]]);
+            $cek('Tukar tambah kredit: Kas 2 jt + Persediaan 8 jt + Piutang 10 jt = Pendapatan 20 jt', $baris($tt3), '1101 D 2000000.00, 1102 D 10000000.00, 1201 D 8000000.00, 4101 K 20000000.00');
 
             $cek('Total debit = total kredit (seluruh jurnal)', Money::str(Money::of(JournalLine::sum('debit'))), Money::str(Money::of(JournalLine::sum('credit'))));
             foreach (JournalEntry::with('lines')->where('id', '>', $startId)->get() as $e) {

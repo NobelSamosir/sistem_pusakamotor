@@ -31,9 +31,7 @@ export default function Motors() {
           <>
             <Table
               columns={[
-                { key: 'photo', label: 'Foto', render: (r) => (r.photo_url
-                  ? <img src={r.photo_url} alt="" loading="lazy" className="h-12 w-16 rounded object-cover" />
-                  : <div className="flex h-12 w-16 items-center justify-center rounded bg-slate-100 text-[10px] text-slate-400">Tanpa foto</div>) },
+                { key: 'no', label: 'No' },
                 { key: 'vehicle_code', label: 'Kode', render: (r) => <Link to={`/motor/${r.id}`} className="font-medium text-teal-700">{r.vehicle_code}</Link> },
                 { key: 'unit', label: 'Unit', render: (r) => `${r.brand} ${r.model} ${r.year}` },
                 { key: 'frame_number', label: 'Nomor rangka' },
@@ -41,8 +39,10 @@ export default function Motors() {
                 { key: 'date', label: 'Tgl beli', render: (r) => tanggal(r.purchase?.purchase_date) },
                 { key: 'price', label: 'Harga beli', right: true, render: (r) => rupiah(r.purchase?.purchase_price) },
                 { key: 'status', label: 'Status', render: (r) => <Badge>{r.status}</Badge> },
+                { key: 'detail', label: '', render: (r) => <Link to={`/motor/${r.id}`} className="text-sm font-medium text-teal-700 hover:underline">Detail</Link> },
               ]}
-              rows={data?.data}
+              // Nomor urut lanjut antar halaman (halaman 2 mulai dari nomor setelah halaman 1)
+              rows={(data?.data || []).map((r, i) => ({ ...r, no: (data?.from || 1) + i }))}
             />
             <Pagination meta={data} onPage={setPage} />
           </>

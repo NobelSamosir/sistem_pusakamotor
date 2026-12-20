@@ -165,7 +165,9 @@ export default function Purchases() {
             { key: 'unit', label: 'Unit', render: (r) => <Link className="text-teal-700" to={`/motor/${r.motorcycle_id}`}>{r.motorcycle.brand} {r.motorcycle.model} {r.motorcycle.year}</Link> },
             { key: 'supplier', label: 'Penjual', render: (r) => r.supplier?.supplier_name },
             { key: 'purchase_price', label: 'Harga beli', right: true, render: (r) => rupiah(r.purchase_price) },
-            { key: 'aksi', label: '', render: (r) => <RowActions disabled={busy} onEdit={r.motorcycle.status !== 'terjual' ? () => ubah(r) : null} onDelete={r.motorcycle.status !== 'terjual' ? () => hapus(r) : null} /> },
+            { key: 'aksi', label: '', render: (r) => (r.payment_method === 'tukar_tambah'
+              ? <span className="text-xs text-amber-700">Dari tukar tambah</span>
+              : <RowActions disabled={busy} onEdit={r.motorcycle.status !== 'terjual' ? () => ubah(r) : null} onDelete={r.motorcycle.status !== 'terjual' ? () => hapus(r) : null} />) },
           ]}
           rows={list.data?.data}
         />

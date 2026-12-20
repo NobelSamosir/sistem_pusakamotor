@@ -62,7 +62,7 @@ function PurchasesSales({ d }) {
           columns={[
             { key: 'purchase_number', label: 'No.' },
             { key: 'purchase_date', label: 'Tanggal', render: (r) => tanggal(r.purchase_date) },
-            { key: 'unit', label: 'Unit' },
+            { key: 'unit', label: 'Unit', render: (r) => (r.payment_method === 'tukar_tambah' ? <>{r.unit} <span className="text-xs text-amber-700">(tukar tambah)</span></> : r.unit) },
             { key: 'frame_number', label: 'Nomor rangka' },
             { key: 'supplier_name', label: 'Penjual' },
             { key: 'purchase_price', label: 'Harga beli', right: true, render: (r) => rupiah(r.purchase_price) },
@@ -79,7 +79,7 @@ function PurchasesSales({ d }) {
             { key: 'sale_date', label: 'Tanggal', render: (r) => tanggal(r.sale_date) },
             { key: 'unit', label: 'Unit' },
             { key: 'customer_name', label: 'Pelanggan' },
-            { key: 'jenis', label: 'Jenis', render: (r) => [r.sale_type === 'kredit' ? `Kredit ${r.leasing_company || ''}`.trim() : 'Tunai'].join('') },
+            { key: 'jenis', label: 'Jenis', render: (r) => (r.sale_type === 'kredit' ? `Kredit ${r.leasing_company || ''}`.trim() : 'Tunai') + (Number(r.trade_in_value) > 0 ? ` + tukar tambah ${rupiah(r.trade_in_value)}` : '') },
             { key: 'sale_price', label: 'Harga jual', right: true, render: (r) => rupiah(r.sale_price) },
             { key: 'hpp_amount', label: 'HPP', right: true, render: (r) => rupiah(r.hpp_amount) },
             { key: 'gross_profit', label: 'Laba', right: true, render: (r) => rupiah(r.gross_profit) },

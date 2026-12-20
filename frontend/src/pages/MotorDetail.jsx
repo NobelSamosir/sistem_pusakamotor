@@ -106,7 +106,13 @@ export default function MotorDetail() {
         </Card>
 
         <Card title="HPP unit (identifikasi khusus)" className="lg:col-span-2">
-          <Row k={`Harga beli (${tanggal(m.purchase?.purchase_date)}, dari ${m.purchase?.supplier?.supplier_name || '-'})`} v={rupiah(m.purchase?.purchase_price)} />
+          <Row k={`${m.purchase?.trade_in_sale ? 'Nilai tukar' : 'Harga beli'} (${tanggal(m.purchase?.purchase_date)}, dari ${m.purchase?.supplier?.supplier_name || '-'})`} v={rupiah(m.purchase?.purchase_price)} />
+          {m.purchase?.trade_in_sale && (
+            <p className="mb-3 rounded-lg bg-amber-50 px-3 py-2 text-sm text-amber-800">
+              Masuk lewat tukar tambah pada penjualan {m.purchase.trade_in_sale.sale_number}
+              {m.purchase.trade_in_sale.motorcycle && <> (ditukar dengan <Link className="font-medium underline" to={`/motor/${m.purchase.trade_in_sale.motorcycle.id}`}>{m.purchase.trade_in_sale.motorcycle.vehicle_code} {m.purchase.trade_in_sale.motorcycle.brand} {m.purchase.trade_in_sale.motorcycle.model}</Link>)</>}.
+            </p>
+          )}
           <Table
             columns={[
               { key: 'cost_date', label: 'Tanggal', render: (r) => tanggal(r.cost_date) },
@@ -128,6 +134,11 @@ export default function MotorDetail() {
               <div><p className="text-xs text-slate-500">Laba kotor</p><p className="font-semibold text-emerald-700">{rupiah(m.sale.gross_profit)}</p></div>
               <div><p className="text-xs text-slate-500">Untung dari modal</p><p className="font-semibold">{persen(m.sale.gross_profit / m.sale.hpp_amount)}</p></div>
               <div><p className="text-xs text-slate-500">Pembeli</p><p className="font-semibold">{m.sale.customer?.customer_name} · {tanggal(m.sale.sale_date)}</p></div>
+              {m.sale.trade_in?.motorcycle && (
+                <p className="md:col-span-4 rounded-lg bg-amber-50 px-3 py-2 text-sm text-amber-800">
+                  Tukar tambah: pelanggan menyerahkan <Link className="font-medium underline" to={`/motor/${m.sale.trade_in.motorcycle.id}`}>{m.sale.trade_in.motorcycle.vehicle_code} {m.sale.trade_in.motorcycle.brand} {m.sale.trade_in.motorcycle.model} {m.sale.trade_in.motorcycle.year}</Link> senilai {rupiah(m.sale.trade_in_value)}.
+                </p>
+              )}
               {m.sale.sale_type === 'kredit' && (
                 <p className="md:col-span-4 text-sm text-sky-800">
                   Kredit melalui {m.sale.leasing_company}: DP {rupiah(m.sale.down_payment)}, dibiayai {rupiah(m.sale.financed_amount)}, pencairan {m.sale.disbursement_status}.

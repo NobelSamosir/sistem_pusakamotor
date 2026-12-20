@@ -72,7 +72,7 @@ class ReportService
             ->whereBetween('p.purchase_date', [$from, $to])
             ->orderBy('p.purchase_date')->orderBy('p.id')
             ->selectRaw("p.purchase_number, p.purchase_date, m.vehicle_code, m.frame_number,
-                m.brand || ' ' || m.model || ' ' || m.year as unit, s.supplier_name, p.purchase_price")
+                m.brand || ' ' || m.model || ' ' || m.year as unit, s.supplier_name, p.purchase_price, p.payment_method")
             ->get();
 
         $sales = DB::table('sales as s')
@@ -82,7 +82,7 @@ class ReportService
             ->orderBy('s.sale_date')->orderBy('s.id')
             ->selectRaw("s.sale_number, s.sale_date, m.vehicle_code, m.frame_number,
                 m.brand || ' ' || m.model || ' ' || m.year as unit, c.customer_name,
-                s.sale_price, s.hpp_amount, s.gross_profit, s.sale_type, s.leasing_company")
+                s.sale_price, s.hpp_amount, s.gross_profit, s.sale_type, s.leasing_company, s.trade_in_value")
             ->get()
             ->map(function ($r) {
                 $profit = Money::of($r->gross_profit);
