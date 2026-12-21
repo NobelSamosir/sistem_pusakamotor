@@ -8,7 +8,9 @@ import IdentityFields, { emptyIdentity, identityPayload } from '../components/Id
 import LeasingInput from '../components/LeasingInput'
 import TradeInFields, { emptyTradeIn, tradeInPayload } from '../components/TradeInFields'
 import { RowActions, useSave } from '../components/confirm'
-import { Alert, Badge, Button, Card, Checkbox, Input, MoneyInput, PageHeader, Pagination, Select, Table, Tabs, Textarea } from '../components/ui'
+import { Alert, Badge, Button, Card, Checkbox, Input, MoneyInput, PageHeader, Pagination, Table, Tabs, Textarea } from '../components/ui'
+import CashSelect from '../components/CashSelect'
+import useCashAccounts from '../lib/useCashAccounts'
 
 const Info = ({ label, value, tone = '' }) => (
   <div><p className="text-slate-500">{label}</p><p className={`font-semibold ${tone}`}>{value}</p></div>
@@ -17,10 +19,11 @@ const Info = ({ label, value, tone = '' }) => (
 export default function Sales() {
   const [params] = useSearchParams()
   const navigate = useNavigate()
+  const kas = useCashAccounts()
   const [form, setForm] = useState({
     motorcycle_id: params.get('motor') || '', sale_date: today(),
     sale_price: params.get('harga') ? Number(params.get('harga')) : '', sale_type: 'tunai',
-    leasing_company: '', down_payment: '', payment_method: 'tunai', notes: '',
+    leasing_company: '', down_payment: '', cash_account: '1101', notes: '',
   })
   const [buyer, setBuyer] = useState(emptyIdentity)
   const [tukar, setTukar] = useState(false) // ada tukar tambah
@@ -57,7 +60,7 @@ export default function Sales() {
       ['Harga jual', rupiah(price)],
     ]
     if (tukar) rows.push(['Motor lama (tukar tambah)', `${tt.motor.brand} ${tt.motor.model} ${tt.motor.year} · ${tt.ident.frame_number}`], ['Nilai tukar', rupiah(nilaiTukar)])
-    rows.push(kasSekarang < 0 ? ['Showroom membayar ke pelanggan', rupiah(-kasSekarang)] : ['Kas diterima hari ini', rupiah(kasSekarang)])
+    rows.push(kasSekarang < 0 ? [`Showroom membayar ke pelanggan (${kas.name(form.cash_account)})`, rupiah(-kasSekarang)] : [`Diterima hari ini (${kas.name(form.cash_account)})`, rupiah(kasSekarang)])
     if (um > 0) rows.push(['Uang muka dipakai', rupiah(um)])
     if (kredit) rows.push(['Piutang ke leasing', rupiah(piutang)])
     if (tukar && !nilaiTukar) { setError('Isi nilai tukar motor lama.'); return }
@@ -139,7 +142,7 @@ export default function Sales() {
               />
             </>
           )}
-          <Select label="Metode bayar" options={[{ value: 'tunai', label: 'Tunai' }, { value: 'transfer', label: 'Transfer' }]} value={form.payment_method} onChange={(e) => setForm({ ...form, payment_method: e.target.value })} />
+          <CashSelect label="Uang diterima di" value={form.cash_account} onChange={(v) => setForm({ ...form, cash_account: v })} />
           <div className="md:col-span-2">
             <Checkbox label="Transaksi tukar tambah" checked={tukar} onChange={(e) => setTukar(e.target.checked)} />
           </div>
@@ -172,7 +175,7 @@ export default function Sales() {
             { key: 'sale_price', label: 'Harga jual', right: true, render: (r) => rupiah(r.sale_price) },
             { key: 'hpp_amount', label: 'HPP', right: true, render: (r) => rupiah(r.hpp_amount) },
             { key: 'gross_profit', label: 'Laba kotor', right: true, render: (r) => rupiah(r.gross_profit) },
-            { key: 'aksi', label: '', render: (r) => <RowActions disabled={busy} onDelete={() => hapus(r)} /> },
+            { key: 'aksi', label: '', render: (r) => <RowActions date={r.sale_date} disabled={busy} onDelete={() => hapus(r)} /> },
           ]}
           rows={list.data?.data}
         />

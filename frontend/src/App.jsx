@@ -19,6 +19,8 @@ import Leasing from './pages/Leasing'
 import Supplies from './pages/Supplies'
 import DocumentServices from './pages/DocumentServices'
 import Settings from './pages/Settings'
+import OpeningBalance from './pages/OpeningBalance'
+import PeriodClose from './pages/PeriodClose'
 
 function Protected({ children }) {
   const { user } = useAuth()
@@ -47,6 +49,8 @@ export default function App() {
         <Route path="perlengkapan" element={<Supplies />} />
         <Route path="pendapatan-lain" element={<DocumentServices />} />
         <Route path="pengaturan" element={<Settings />} />
+        <Route path="saldo-awal" element={<OpeningBalance />} />
+        <Route path="tutup-buku" element={<PeriodClose />} />
       </Route>
       <Route path="*" element={<Navigate to="/" replace />} />
     </Routes>

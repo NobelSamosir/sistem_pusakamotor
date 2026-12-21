@@ -50,13 +50,14 @@ class DepositService
                 'amount' => Money::str($amount),
                 'status' => CustomerDeposit::AKTIF,
                 'notes' => $data['notes'] ?? null,
+                'cash_account' => Account::cash($data['cash_account'] ?? null),
             ]);
             $m?->update(['status' => Motorcycle::STATUS_DIPESAN]);
 
             $unit = $m ? "{$m->brand} {$m->model} ({$m->frame_number})" : "pesanan {$deposit->unit_description}";
             $this->journal->post($date, "Uang muka {$deposit->deposit_number} untuk {$unit}",
                 JournalEntry::REF_DEPOSIT, $deposit->id, [
-                    ['account' => Account::KAS, 'debit' => $deposit->amount],
+                    ['account' => $deposit->cash_account, 'debit' => $deposit->amount],
                     ['account' => Account::UANG_MUKA, 'credit' => $deposit->amount],
                 ], $userId);
 
@@ -65,9 +66,9 @@ class DepositService
     }
 
     /** Pembeli batal dan uang muka dikembalikan. */
-    public function refund(CustomerDeposit $deposit, string $date, ?int $userId = null): CustomerDeposit
+    public function refund(CustomerDeposit $deposit, string $date, ?int $userId = null, ?string $cashAccount = null): CustomerDeposit
     {
-        return $this->close($deposit, $date, CustomerDeposit::DIKEMBALIKAN, Account::KAS, 'Pengembalian uang muka', $userId);
+        return $this->close($deposit, $date, CustomerDeposit::DIKEMBALIKAN, Account::cash($cashAccount ?? $deposit->cash_account), 'Pengembalian uang muka', $userId);
     }
 
     /** Pembeli batal dan uang muka hangus (menjadi pendapatan showroom). */
@@ -110,7 +111,7 @@ class DepositService
             $motorId = $deposit->motorcycle_id;
             $this->delete($deposit);
 
-            return $this->create($data + ['motorcycle_id' => $motorId], $userId);
+            return $this->create($data + ['motorcycle_id' => $motorId, 'cash_account' => $deposit->cash_account], $userId);
         });
     }
 

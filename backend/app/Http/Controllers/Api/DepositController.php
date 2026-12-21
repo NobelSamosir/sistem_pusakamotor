@@ -33,6 +33,7 @@ class DepositController extends Controller
             'motorcycle_id' => ['required', 'exists:motorcycles,id'],
             'deposit_date' => ['required', 'date'],
             'amount' => ['required', 'numeric', 'gt:0'],
+            'cash_account' => ['nullable', 'string', 'max:4'],
             'notes' => ['nullable', 'string'],
         ] + PartyResolver::rules('buyer.', 'customers'));
 
@@ -47,9 +48,9 @@ class DepositController extends Controller
 
     public function refund(Request $request, CustomerDeposit $deposit, DepositService $service): JsonResponse
     {
-        $data = $request->validate(['date' => ['required', 'date']]);
+        $data = $request->validate(['date' => ['required', 'date'], 'cash_account' => ['nullable', 'string', 'max:4'],]);
 
-        return response()->json($service->refund($deposit, $data['date'], $request->user()->id));
+        return response()->json($service->refund($deposit, $data['date'], $request->user()->id, $data['cash_account'] ?? null));
     }
 
     public function forfeit(Request $request, CustomerDeposit $deposit, DepositService $service): JsonResponse
@@ -65,6 +66,7 @@ class DepositController extends Controller
         $data = $request->validate([
             'deposit_date' => ['required', 'date'],
             'amount' => ['required', 'numeric', 'gt:0'],
+            'cash_account' => ['nullable', 'string', 'max:4'],
             'notes' => ['nullable', 'string'],
         ] + PartyResolver::rules('buyer.', 'customers'));
 

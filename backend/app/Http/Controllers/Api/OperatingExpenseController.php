@@ -46,6 +46,7 @@ class OperatingExpenseController extends Controller
             'category' => ['required', MasterOption::rule('kategori_beban')],
             'description' => ['nullable', 'string', 'max:255'],
             'amount' => ['required', 'numeric', 'gt:0'],
+            'cash_account' => ['nullable', 'string', 'max:4'],
         ]);
     }
 }

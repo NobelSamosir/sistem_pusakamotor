@@ -33,6 +33,7 @@ class AccountController extends Controller
             'account_type' => ['required', Rule::in(array_keys(Account::TYPES))],
             'account_code' => ['required', 'digits:4', 'unique:accounts,account_code'],
             'account_name' => ['required', 'string', 'max:100'],
+            'is_bank' => ['nullable', 'boolean'],
         ], [
             'account_code.unique' => 'Kode akun ini sudah dipakai.',
             'account_code.digits' => 'Kode akun harus 4 angka.',
@@ -42,6 +43,7 @@ class AccountController extends Controller
             throw new BusinessRuleException("Akun {$data['account_type']} harus berkode awal {$digit}, misalnya {$digit}105.");
         }
 
+        $data['is_bank'] = $data['account_type'] === 'aset' && ! empty($data['is_bank']);
         $account = Account::create($data + ['normal_balance' => $normal, 'is_active' => true]);
 
         return response()->json($account, 201);

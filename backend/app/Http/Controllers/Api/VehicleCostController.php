@@ -34,6 +34,7 @@ class VehicleCostController extends Controller
         $data = $request->validate([
             'motorcycle_id' => ['required', 'exists:motorcycles,id'],
             'cost_date' => ['required', 'date'],
+            'cash_account' => ['nullable', 'string', 'max:4'],
             'items' => ['required', 'array', 'min:1', 'max:30'],
             'items.*.cost_category' => ['required', $this->categoryRule()],
             'items.*.description' => ['nullable', 'string', 'max:255'],
@@ -65,6 +66,7 @@ class VehicleCostController extends Controller
             'description' => ['nullable', 'string', 'max:255'],
             'amount' => ['required', 'numeric', 'gt:0'],
             'hpp_included' => ['required', 'boolean'],
+            'cash_account' => ['nullable', 'string', 'max:4'],
         ];
     }
 

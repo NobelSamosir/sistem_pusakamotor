@@ -10,7 +10,7 @@ class DocumentService extends Model
 {
     public const TYPES = ['perpanjang_stnk', 'pajak_tahunan', 'balik_nama', 'mutasi', 'pengantaran_pinjaman', 'bonus_leasing', 'lainnya'];
 
-    protected $fillable = ['service_number', 'customer_id', 'user_id', 'service_date', 'service_type',
+    protected $fillable = ['cash_account', 'service_number', 'customer_id', 'user_id', 'service_date', 'service_type',
         'license_plate', 'description', 'amount_received', 'amount_paid', 'fee'];
 
     protected function casts(): array

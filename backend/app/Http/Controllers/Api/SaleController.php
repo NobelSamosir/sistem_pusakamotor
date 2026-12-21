@@ -58,6 +58,7 @@ class SaleController extends Controller
             'down_payment' => ['required_if:sale_type,kredit', 'nullable', 'numeric', 'min:0'],
             'deposit_id' => ['nullable', 'exists:customer_deposits,id'],
             'payment_method' => ['nullable', 'in:tunai,transfer'],
+            'cash_account' => ['nullable', 'string', 'max:4'],
             'notes' => ['nullable', 'string'],
             'trade_in' => ['nullable', 'array'],
         ] + PartyResolver::rules('buyer.', 'customers', false), [

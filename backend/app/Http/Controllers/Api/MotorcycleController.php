@@ -53,8 +53,29 @@ class MotorcycleController extends Controller
 
         $current = $hpp->forMotorcycle($motorcycle);
 
+        // Evaluasi prediksi: prediksi terakhir sebelum terjual dibanding harga jual nyata
+        $check = null;
+        if ($motorcycle->sale) {
+            $p = $motorcycle->predictions()->where('created_at', '<', $motorcycle->sale->sale_date->copy()->addDay()->toDateString())
+                ->latest()->orderByDesc('id')->first();
+            if ($p) {
+                $actual = (float) $motorcycle->sale->sale_price;
+                $diff = $actual - (float) $p->predicted_price;
+                $check = [
+                    'predicted_price' => $p->predicted_price,
+                    'lower_bound' => $p->lower_bound,
+                    'upper_bound' => $p->upper_bound,
+                    'sale_price' => $motorcycle->sale->sale_price,
+                    'difference' => Money::str(Money::of(round($diff, 2))),
+                    'error_pct' => $actual > 0 ? round(abs($diff) / $actual, 4) : null,
+                    'in_range' => $actual >= (float) $p->lower_bound && $actual <= (float) $p->upper_bound,
+                ];
+            }
+        }
+
         return response()->json($motorcycle->toArray() + [
             'hpp_current' => Money::str($current),
+            'prediction_check' => $check,
         ]);
     }
 

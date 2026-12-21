@@ -8,6 +8,8 @@ import MasterSelect from '../components/MasterSelect'
 import useMaster from '../lib/useMaster'
 import { RowActions, useSave } from '../components/confirm'
 import { Alert, Button, Card, Checkbox, Input, MoneyInput, PageHeader, Pagination, Table, useFlash } from '../components/ui'
+import CashSelect from '../components/CashSelect'
+import useCashAccounts from '../lib/useCashAccounts'
 
 
 const itemKosong = () => ({ cost_category: 'servis', description: '', amount: '', hpp_included: true })
@@ -20,8 +22,9 @@ export default function Costs() {
   const [params] = useSearchParams()
   const { label: masterLabel } = useMaster()
   const namaKategori = (k) => masterLabel('kategori_biaya', k) // label kategori dari data master
-  const [form, setForm] = useState({ motorcycle_id: params.get('motor') || '', cost_date: today() })
+  const [form, setForm] = useState({ motorcycle_id: params.get('motor') || '', cost_date: today(), cash_account: '1101' })
   const [items, setItems] = useState([itemKosong()])
+  const kas = useCashAccounts()
   const [edit, setEdit] = useState(null) // satu item yang sedang diubah
   const { busy, run } = useSave()
   const [error, setError] = useState('')
@@ -46,12 +49,14 @@ export default function Costs() {
       ['Tanggal', tanggal(form.cost_date)],
       ...items.map((it, i) => [`Item ${i + 1}`, `${namaKategori(it.cost_category)}${it.description ? ` (${it.description})` : ''} · ${rupiah(it.amount)}${it.hpp_included ? '' : ' · tidak masuk HPP'}`]),
       ['Total', rupiah(total)],
+      ['Dibayar lewat', kas.name(form.cash_account)],
     ]
     run({ title: `Simpan ${items.length} item biaya?`, rows, message: 'Semua item dicatat dalam satu jurnal.' }, async () => {
       try {
         await api.post('/vehicle-costs', {
           motorcycle_id: Number(form.motorcycle_id),
           cost_date: form.cost_date,
+          cash_account: form.cash_account,
           items: items.map((it) => ({ ...it, amount: Number(it.amount) })),
         })
         setOk(`${items.length} item biaya tersimpan dalam satu jurnal.`)
@@ -130,6 +135,7 @@ export default function Costs() {
               <div className="md:col-span-2"><MotorPicker value={form.motorcycle_id} onChange={(v) => setForm({ ...form, motorcycle_id: v })} /></div>
               <HppBox />
               <Input label="Tanggal" type="date" value={form.cost_date} onChange={(e) => setForm({ ...form, cost_date: e.target.value })} required />
+              <CashSelect value={form.cash_account} onChange={(v) => setForm({ ...form, cash_account: v })} />
             </div>
 
             <div className="mt-5 overflow-x-auto">
@@ -182,7 +188,7 @@ export default function Costs() {
             { key: 'description', label: 'Keterangan', render: (r) => r.description || '-' },
             { key: 'hpp_included', label: 'Masuk HPP', render: (r) => (r.hpp_included ? 'Ya' : 'Tidak') },
             { key: 'amount', label: 'Nominal', right: true, render: (r) => rupiah(r.amount) },
-            { key: 'aksi', label: '', render: (r) => <RowActions disabled={busy} onEdit={() => ubah(r)} onDelete={() => hapus(r)} /> },
+            { key: 'aksi', label: '', render: (r) => <RowActions date={r.cost_date} disabled={busy} onEdit={() => ubah(r)} onDelete={() => hapus(r)} /> },
           ]}
           rows={list.data?.data}
         />

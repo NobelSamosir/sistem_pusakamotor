@@ -59,24 +59,14 @@ class PurchaseService
                 'user_id' => $userId,
                 'purchase_date' => $date,
                 'purchase_price' => Money::str(Money::of($purchase['purchase_price'])),
-                'payment_method' => ! empty($purchase['trade_in_sale_id']) ? 'tukar_tambah' : ($purchase['payment_method'] ?? 'tunai'),
+                'payment_method' => ! empty($purchase['trade_in_sale_id']) ? 'tukar_tambah' : self::method($purchase),
+                'cash_account' => Account::cash($purchase['cash_account'] ?? null),
                 'notes' => $purchase['notes'] ?? null,
             ]);
 
-            $amount = $record->purchase_price;
             // Motor tukar tambah tidak dibayar dengan kas: persediaannya dicatat di jurnal penjualan
             if (! $record->trade_in_sale_id) {
-                $this->journal->post(
-                    $date,
-                    "Pembelian {$motorcycle->brand} {$motorcycle->model} {$motorcycle->year} ({$motorcycle->frame_number})",
-                    JournalEntry::REF_PURCHASE,
-                    $record->id,
-                    [
-                        ['account' => Account::PERSEDIAAN, 'debit' => $amount],
-                        ['account' => Account::KAS, 'credit' => $amount],
-                    ],
-                    $userId,
-                );
+                $this->postJournal($record, $motorcycle, $userId);
             }
 
             // Tautkan hasil DSS beli (yang dibuat sebelum motor tercatat) ke motor baru
@@ -116,25 +106,46 @@ class PurchaseService
                 'purchase_price' => Money::str(Money::of($purchase['purchase_price'])),
                 'agreed_price' => null,
                 'deduction_notes' => null,
-                'payment_method' => $purchase['payment_method'] ?? $record->payment_method,
+                'payment_method' => self::method($purchase + ['cash_account' => $record->cash_account]),
+                'cash_account' => Account::cash($purchase['cash_account'] ?? $record->cash_account),
                 'notes' => $purchase['notes'] ?? null,
             ]);
 
             $this->journal->deleteForReference(JournalEntry::REF_PURCHASE, $record->id);
-            $this->journal->post(
-                $record->purchase_date->toDateString(),
-                "Pembelian {$motorcycle->brand} {$motorcycle->model} {$motorcycle->year} ({$motorcycle->frame_number})",
-                JournalEntry::REF_PURCHASE,
-                $record->id,
-                [
-                    ['account' => Account::PERSEDIAAN, 'debit' => $record->purchase_price],
-                    ['account' => Account::KAS, 'credit' => $record->purchase_price],
-                ],
-                $userId,
-            );
+            $this->postJournal($record, $motorcycle, $userId);
 
             return $record->fresh(['motorcycle', 'supplier']);
         });
+    }
+
+    /** Metode bayar: stok awal, tunai (Kas), atau transfer (akun bank). */
+    private static function method(array $p): string
+    {
+        if (($p['payment_method'] ?? null) === 'saldo_awal') {
+            return 'saldo_awal';
+        }
+
+        return Account::cash($p['cash_account'] ?? null) === Account::KAS ? 'tunai' : 'transfer';
+    }
+
+    /**
+     * Pembelian biasa: Dr Persediaan / Cr Kas atau Bank.
+     * Stok awal (motor yang sudah ada sebelum memakai sistem): Dr Persediaan / Cr Modal, tanpa kas keluar.
+     */
+    private function postJournal(Purchase $record, Motorcycle $motorcycle, ?int $userId): void
+    {
+        $awal = $record->payment_method === 'saldo_awal';
+        $this->journal->post(
+            $record->purchase_date->toDateString(),
+            ($awal ? 'Stok awal ' : 'Pembelian ')."{$motorcycle->brand} {$motorcycle->model} {$motorcycle->year} ({$motorcycle->frame_number})",
+            JournalEntry::REF_PURCHASE,
+            $record->id,
+            [
+                ['account' => Account::PERSEDIAAN, 'debit' => $record->purchase_price],
+                ['account' => $awal ? Account::MODAL : $record->cash_account, 'credit' => $record->purchase_price],
+            ],
+            $userId,
+        );
     }
 
     /** Hapus pembelian beserta data motor dan jurnalnya. Hanya bila motor belum punya transaksi lain. */

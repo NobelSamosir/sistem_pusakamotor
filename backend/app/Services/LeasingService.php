@@ -19,9 +19,11 @@ class LeasingService
 {
     public function __construct(private JournalService $journal) {}
 
-    public function disburse(Sale $sale, string $date, ?int $userId = null, string|int|float|null $commission = null): Sale
+    public function disburse(Sale $sale, string $date, ?int $userId = null, string|int|float|null $commission = null, ?string $cashAccount = null): Sale
     {
-        return DB::transaction(function () use ($sale, $date, $userId, $commission) {
+        $cashAccount = Account::cash($cashAccount);
+
+        return DB::transaction(function () use ($sale, $date, $userId, $commission, $cashAccount) {
             $sale = Sale::whereKey($sale->id)->lockForUpdate()->firstOrFail();
             if ($sale->sale_type !== Sale::KREDIT) {
                 throw new BusinessRuleException('Penjualan ini bukan penjualan kredit.');
@@ -32,7 +34,7 @@ class LeasingService
 
             $this->journal->post($date, "Pencairan dana {$sale->leasing_company} untuk {$sale->sale_number}",
                 JournalEntry::REF_LEASING_DISBURSEMENT, $sale->id, [
-                    ['account' => Account::KAS, 'debit' => $sale->financed_amount],
+                    ['account' => $cashAccount, 'debit' => $sale->financed_amount],
                     ['account' => Account::PIUTANG_LEASING, 'credit' => $sale->financed_amount],
                 ], $userId);
 
@@ -40,21 +42,22 @@ class LeasingService
 
             // Komisi yang cair bersamaan dengan dana pokok dicatat sebagai jurnal terpisah
             if ($commission !== null && $commission !== '' && Money::of($commission)->isPositive()) {
-                $sale = $this->recordCommission($sale, $date, $commission, $userId);
+                $sale = $this->recordCommission($sale, $date, $commission, $userId, $cashAccount);
             }
 
             return $sale;
         });
     }
 
-    public function recordCommission(Sale $sale, string $date, string|int|float $amount, ?int $userId = null): Sale
+    public function recordCommission(Sale $sale, string $date, string|int|float $amount, ?int $userId = null, ?string $cashAccount = null): Sale
     {
+        $cashAccount = Account::cash($cashAccount);
         $value = Money::of($amount);
         if (! $value->isPositive()) {
             throw new BusinessRuleException('Komisi leasing harus lebih dari 0.');
         }
 
-        return DB::transaction(function () use ($sale, $date, $value, $userId) {
+        return DB::transaction(function () use ($sale, $date, $value, $userId, $cashAccount) {
             $sale = Sale::whereKey($sale->id)->lockForUpdate()->firstOrFail();
             if ($sale->sale_type !== Sale::KREDIT) {
                 throw new BusinessRuleException('Komisi leasing hanya untuk penjualan kredit.');
@@ -65,7 +68,7 @@ class LeasingService
 
             $this->journal->post($date, "Komisi {$sale->leasing_company} atas {$sale->sale_number}",
                 JournalEntry::REF_LEASING_COMMISSION, $sale->id, [
-                    ['account' => Account::KAS, 'debit' => Money::str($value)],
+                    ['account' => $cashAccount, 'debit' => Money::str($value)],
                     ['account' => Account::KOMISI_LEASING, 'credit' => Money::str($value)],
                 ], $userId);
 

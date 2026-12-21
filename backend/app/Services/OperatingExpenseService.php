@@ -34,6 +34,7 @@ class OperatingExpenseService
                 'description' => $data['description'] ?? null,
                 'amount' => $amount,
                 'source' => 'kas',
+                'cash_account' => Account::cash($data['cash_account'] ?? null),
             ]);
 
             $this->journal->post(
@@ -44,7 +45,7 @@ class OperatingExpenseService
                 [
                     // Akun beban mengikuti pengaturan kategori (menu Pengaturan), cadangan Beban Operasional
                     ['account' => MasterOption::accountFor('kategori_beban', $expense->category, Account::BEBAN_OPERASIONAL), 'debit' => $amount],
-                    ['account' => Account::KAS, 'credit' => $amount],
+                    ['account' => $expense->cash_account, 'credit' => $amount],
                 ],
                 $userId,
             );
@@ -62,7 +63,7 @@ class OperatingExpenseService
         return DB::transaction(function () use ($expense, $data, $userId) {
             $this->delete($expense);
 
-            return $this->create($data, $userId);
+            return $this->create($data + ['cash_account' => $expense->cash_account], $userId);
         });
     }
 

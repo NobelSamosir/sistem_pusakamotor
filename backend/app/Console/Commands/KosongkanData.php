@@ -16,7 +16,7 @@ use Illuminate\Support\Facades\Schema;
  *
  * Yang dihapus: motor, penjual, pembeli, pembelian, biaya, penjualan, uang muka,
  * pembayaran piutang, beban, pendapatan lain, perlengkapan, prediksi, rekomendasi DSS,
- * dan semua jurnal (termasuk setoran modal dan prive).
+ * semua jurnal (termasuk setoran modal, prive, jurnal umum, saldo awal), riwayat aktivitas, dan tutup buku.
  * Data master dikembalikan ke isi awal dan akun tambahan dihapus
  * (pakai --simpan-master bila keduanya ingin dipertahankan).
  * Yang tetap: akun login, akun inti, pengaturan showroom, dan data model ML.
@@ -49,6 +49,7 @@ class KosongkanData extends Command
         'motorcycles' => 'Motor',
         'customers' => 'Pembeli',
         'suppliers' => 'Penjual',
+        'activity_logs' => 'Riwayat aktivitas',
     ];
 
     public function handle(): int
@@ -101,6 +102,8 @@ class KosongkanData extends Command
                     DB::table($t)->delete();
                 }
             }
+
+            \App\Models\Setting::put(\App\Services\PeriodLock::KEY, null);
 
             if (! $simpanMaster) {
                 Account::whereNotIn('account_code', Account::CORE)->delete();

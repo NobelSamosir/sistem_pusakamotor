@@ -139,6 +139,14 @@ export default function MotorDetail() {
                   Tukar tambah: pelanggan menyerahkan <Link className="font-medium underline" to={`/motor/${m.sale.trade_in.motorcycle.id}`}>{m.sale.trade_in.motorcycle.vehicle_code} {m.sale.trade_in.motorcycle.brand} {m.sale.trade_in.motorcycle.model} {m.sale.trade_in.motorcycle.year}</Link> senilai {rupiah(m.sale.trade_in_value)}.
                 </p>
               )}
+              {m.prediction_check && (
+                <div className={`md:col-span-4 grid gap-3 rounded-lg px-4 py-3 md:grid-cols-4 ${m.prediction_check.in_range ? 'bg-emerald-50' : 'bg-amber-50'}`}>
+                  <div><p className="text-xs text-slate-500">Prediksi model</p><p className="font-semibold">{rupiah(m.prediction_check.predicted_price)}</p></div>
+                  <div><p className="text-xs text-slate-500">Rentang prediksi</p><p className="font-semibold">{rupiah(m.prediction_check.lower_bound)} - {rupiah(m.prediction_check.upper_bound)}</p></div>
+                  <div><p className="text-xs text-slate-500">Selisih dengan harga jual</p><p className="font-semibold">{Number(m.prediction_check.difference) < 0 ? '-' : '+'}{rupiah(Math.abs(Number(m.prediction_check.difference)))} ({persen(m.prediction_check.error_pct)})</p></div>
+                  <div><p className="text-xs text-slate-500">Evaluasi</p><p className={`font-semibold ${m.prediction_check.in_range ? 'text-emerald-700' : 'text-amber-700'}`}>{m.prediction_check.in_range ? 'Dalam rentang' : 'Di luar rentang'}</p></div>
+                </div>
+              )}
               {m.sale.sale_type === 'kredit' && (
                 <p className="md:col-span-4 text-sm text-sky-800">
                   Kredit melalui {m.sale.leasing_company}: DP {rupiah(m.sale.down_payment)}, dibiayai {rupiah(m.sale.financed_amount)}, pencairan {m.sale.disbursement_status}.

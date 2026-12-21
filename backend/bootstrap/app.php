@@ -14,7 +14,7 @@ return Application::configure(basePath: dirname(__DIR__))
         health: '/up',
     )
     ->withMiddleware(function (Middleware $middleware): void {
-        //
+        $middleware->alias(['aktivitas' => \App\Http\Middleware\CatatAktivitas::class]);
     })
     ->withExceptions(function (Exceptions $exceptions): void {
         // Semua error di /api/* dikembalikan sebagai JSON

@@ -121,7 +121,8 @@ class SaleService
                 'sale_price' => Money::str($salePrice),
                 'hpp_amount' => Money::str($hpp),
                 'gross_profit' => Money::str($grossProfit),
-                'payment_method' => $data['payment_method'] ?? 'tunai',
+                'cash_account' => $cashAccount = Account::cash($data['cash_account'] ?? null),
+                'payment_method' => $cashAccount === Account::KAS ? 'tunai' : 'transfer',
                 'notes' => $data['notes'] ?? null,
                 'sale_type' => $type,
                 'leasing_company' => $type === Sale::KREDIT ? $data['leasing_company'] : null,
@@ -150,7 +151,7 @@ class SaleService
             $label = "{$motorcycle->brand} {$motorcycle->model} {$motorcycle->year} ({$motorcycle->frame_number})";
             $lines = [];
             if ($cashNow->isPositive()) {
-                $lines[] = ['account' => Account::KAS, 'debit' => Money::str($cashNow)];
+                $lines[] = ['account' => $cashAccount, 'debit' => Money::str($cashNow)];
             }
             if ($oldMotor) {
                 $lines[] = ['account' => Account::PERSEDIAAN, 'debit' => Money::str($tradeIn),
@@ -164,7 +165,7 @@ class SaleService
             }
             $lines[] = ['account' => Account::PENDAPATAN, 'credit' => $sale->sale_price];
             if ($cashNow->isNegative()) {
-                $lines[] = ['account' => Account::KAS, 'credit' => Money::str($cashNow->negated()), 'memo' => 'Selisih tukar tambah dibayar ke pelanggan'];
+                $lines[] = ['account' => $cashAccount, 'credit' => Money::str($cashNow->negated()), 'memo' => 'Selisih tukar tambah dibayar ke pelanggan'];
             }
 
             $jenis = $type === Sale::KREDIT ? "kredit ({$data['leasing_company']})" : 'tunai';

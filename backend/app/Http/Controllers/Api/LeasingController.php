@@ -28,9 +28,10 @@ class LeasingController extends Controller
         $data = $request->validate([
             'disbursed_at' => ['required', 'date', 'after_or_equal:'.$sale->sale_date->toDateString()],
             'commission' => ['nullable', 'numeric', 'gt:0'],
+            'cash_account' => ['nullable', 'string', 'max:4'],
         ]);
 
-        return response()->json($leasing->disburse($sale, $data['disbursed_at'], $request->user()->id, $data['commission'] ?? null));
+        return response()->json($leasing->disburse($sale, $data['disbursed_at'], $request->user()->id, $data['commission'] ?? null, $data['cash_account'] ?? null));
     }
 
     public function commission(Request $request, Sale $sale, LeasingService $leasing): JsonResponse
@@ -38,9 +39,10 @@ class LeasingController extends Controller
         $data = $request->validate([
             'received_at' => ['required', 'date'],
             'amount' => ['required', 'numeric', 'gt:0'],
+            'cash_account' => ['nullable', 'string', 'max:4'],
         ]);
 
-        return response()->json($leasing->recordCommission($sale, $data['received_at'], $data['amount'], $request->user()->id));
+        return response()->json($leasing->recordCommission($sale, $data['received_at'], $data['amount'], $request->user()->id, $data['cash_account'] ?? null));
     }
 
     /** Daftar nama leasing yang pernah dipakai, untuk pilihan di form penjualan. */

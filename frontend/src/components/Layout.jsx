@@ -9,7 +9,7 @@ const menu = [
   { group: 'Transaksi', items: [['/pembelian', 'Pembelian'], ['/biaya', 'Biaya Kendaraan'], ['/penjualan', 'Penjualan'], ['/beban', 'Beban Operasional']] },
   { group: 'Transaksi lain', items: [['/uang-muka', 'Uang Muka'], ['/leasing', 'Pembayaran Piutang'], ['/perlengkapan', 'Perlengkapan'], ['/pendapatan-lain', 'Pendapatan Lain']] },
   { group: 'DSS', items: [['/prediksi', 'Prediksi Harga'], ['/rekomendasi', 'Rekomendasi Harga']] },
-  { group: 'Akuntansi', items: [['/laporan', 'Laporan Keuangan'], ['/jurnal', 'Jurnal, Modal, Prive']] },
+  { group: 'Akuntansi', items: [['/laporan', 'Laporan Keuangan'], ['/jurnal', 'Jurnal Umum'], ['/saldo-awal', 'Saldo Awal'], ['/tutup-buku', 'Tutup Buku']] },
   { group: 'Lainnya', items: [['/master', 'Penjual dan Pembeli'], ['/pengaturan', 'Pengaturan']] },
 ]
 

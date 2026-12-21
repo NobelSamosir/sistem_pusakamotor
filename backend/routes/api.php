@@ -1,6 +1,7 @@
 <?php
 
 use App\Http\Controllers\Api\AccountController;
+use App\Http\Controllers\Api\AccountingController;
 use App\Http\Controllers\Api\MasterOptionController;
 use App\Http\Controllers\Api\MediaController;
 use App\Http\Controllers\Api\SettingController;
@@ -38,7 +39,7 @@ Route::get('/showroom', [MediaController::class, 'showroom']);
 Route::get('/media/logo', [MediaController::class, 'logo']);
 Route::get('/media/motor/{motorcycle}', [MediaController::class, 'motor']);
 
-Route::middleware('auth:sanctum')->group(function () {
+Route::middleware(['auth:sanctum', 'aktivitas'])->group(function () {
     // Autentikasi
     Route::get('/me', [AuthController::class, 'me']);
     Route::put('/me', [AuthController::class, 'updateMe']);
@@ -127,8 +128,20 @@ Route::middleware('auth:sanctum')->group(function () {
     Route::get('/journals', [JournalController::class, 'index']);
     Route::post('/journals/capital', [JournalController::class, 'storeCapital']);
     Route::post('/journals/withdrawal', [JournalController::class, 'storeWithdrawal']);
+    Route::post('/journals/general', [JournalController::class, 'storeGeneral']);
+    Route::post('/journals/transfer', [JournalController::class, 'storeTransfer']);
     Route::put('/journals/{journal}', [JournalController::class, 'updateManual']);
     Route::delete('/journals/{journal}', [JournalController::class, 'destroyManual']);
+
+    // Saldo awal, tutup buku, riwayat aktivitas, cadangan data
+    Route::get('/opening-balance', [AccountingController::class, 'opening']);
+    Route::put('/opening-balance', [AccountingController::class, 'saveOpening']);
+    Route::get('/period-lock', [AccountingController::class, 'periodLock']);
+    Route::post('/period-lock', [AccountingController::class, 'closePeriod']);
+    Route::delete('/period-lock', [AccountingController::class, 'reopenPeriod']);
+    Route::get('/activity-logs', [AccountingController::class, 'activityLogs']);
+    Route::get('/backup', [AccountingController::class, 'backup']);
+    Route::get('/backup/last', [AccountingController::class, 'lastBackup']);
 
     // Prediksi harga dan DSS (RM 3)
     Route::get('/ml/options', [DssController::class, 'options']);
@@ -147,5 +160,8 @@ Route::middleware('auth:sanctum')->group(function () {
         Route::get('/balance-sheet', [ReportController::class, 'balanceSheet']);
         Route::get('/equity-changes', [ReportController::class, 'equityChanges']);
         Route::get('/cash-flow', [ReportController::class, 'cashFlow']);
+        Route::get('/general-ledger', [ReportController::class, 'generalLedger']);
+        Route::get('/trial-balance', [ReportController::class, 'trialBalance']);
+        Route::get('/prediction-accuracy', [ReportController::class, 'predictionAccuracy']);
     });
 });

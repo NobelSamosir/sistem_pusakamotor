@@ -57,6 +57,29 @@ class ReportController extends Controller
         return response()->json($this->reports->cashFlow($from, $to));
     }
 
+    /** Buku besar ?from=&to=&account= (kosong = semua akun) */
+    public function generalLedger(Request $request): JsonResponse
+    {
+        [$from, $to] = $this->period($request);
+        $code = $request->validate(['account' => ['nullable', 'exists:accounts,account_code']])['account'] ?? null;
+
+        return response()->json($this->reports->generalLedger($from, $to, $code));
+    }
+
+    public function trialBalance(Request $request): JsonResponse
+    {
+        [$from, $to] = $this->period($request);
+
+        return response()->json($this->reports->trialBalance($from, $to));
+    }
+
+    public function predictionAccuracy(Request $request): JsonResponse
+    {
+        [$from, $to] = $this->period($request);
+
+        return response()->json($this->reports->predictionAccuracy($from, $to));
+    }
+
     /** Periode default: bulan berjalan. */
     private function period(Request $request): array
     {

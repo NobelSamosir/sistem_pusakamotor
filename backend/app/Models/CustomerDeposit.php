@@ -13,7 +13,7 @@ class CustomerDeposit extends Model
     public const DIKEMBALIKAN = 'dikembalikan';
     public const HANGUS = 'hangus';
 
-    protected $fillable = [
+    protected $fillable = ['cash_account', 
         'deposit_number', 'motorcycle_id', 'unit_description', 'customer_id', 'user_id', 'deposit_date', 'amount',
         'status', 'sale_id', 'closed_at', 'notes',
     ];

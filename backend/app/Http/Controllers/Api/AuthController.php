@@ -4,6 +4,7 @@ namespace App\Http\Controllers\Api;
 
 use App\Exceptions\BusinessRuleException;
 use App\Http\Controllers\Controller;
+use App\Models\ActivityLog;
 use App\Models\User;
 use App\Services\OtpService;
 use Illuminate\Http\JsonResponse;
@@ -29,6 +30,9 @@ class AuthController extends Controller
         $user = User::whereRaw('lower(email) = ?', [strtolower($data['email'])])->first();
 
         if (! $user || ! Hash::check($data['password'], $user->password)) {
+            if ($user) {
+                ActivityLog::record('Gagal masuk', 'Akun', null, 'Kata sandi salah', $user->id);
+            }
             throw ValidationException::withMessages(['email' => 'Email atau kata sandi salah.']);
         }
         if (! $user->is_active) {
@@ -216,6 +220,7 @@ class AuthController extends Controller
 
     private function issueToken(User $user): JsonResponse
     {
+        ActivityLog::record('Masuk', 'Akun', null, null, $user->id);
         $token = $user->createToken('pusaka-motor-web', ['*'], now()->addHours(self::TOKEN_HOURS))->plainTextToken;
 
         return response()->json(['token' => $token, 'user' => $this->userData($user)]);

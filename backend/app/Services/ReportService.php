@@ -205,6 +205,7 @@ class ReportService
         $acc = $this->accounts();
 
         $assets = $this->sumType($b, $acc, 'aset');
+        $cashCodes = Account::cashCodes();
         $liabilities = $this->sumType($b, $acc, 'kewajiban');
 
         $capital = $b[Account::MODAL];
@@ -221,10 +222,14 @@ class ReportService
             'period_from' => $from,
             'assets' => [
                 'cash' => Money::str($b[Account::KAS]),
+                'bank' => Money::str($bank = array_reduce(array_slice($cashCodes, 1), fn ($t, $c) => $t->plus($b[$c] ?? Money::of(0)), Money::of(0))),
+                'cash_and_bank' => Money::str($b[Account::KAS]->plus($bank)),
                 'leasing_receivable' => Money::str($b[Account::PIUTANG_LEASING]),
                 'inventory' => Money::str($b[Account::PERSEDIAAN]),
                 'supplies' => Money::str($b[Account::PERLENGKAPAN]),
-                'accounts' => $this->lines($b, $acc, 'aset', [], [Account::KAS, Account::PIUTANG_LEASING, Account::PERSEDIAAN, Account::PERLENGKAPAN]),
+                // Kas dan bank ditampilkan paling atas, lalu aset lain menurut kode
+                'accounts' => collect($this->lines($b, $acc, 'aset', [], [...Account::cashCodes(true), Account::PIUTANG_LEASING, Account::PERSEDIAAN, Account::PERLENGKAPAN]))
+                    ->sortBy(fn ($l) => (in_array($l['code'], $cashCodes, true) ? '0' : '1').$l['code'])->values()->all(),
                 'total' => Money::str($assets),
             ],
             'liabilities' => [
@@ -326,12 +331,15 @@ class ReportService
     public function cashFlow(string $from, string $to): array
     {
         $openingDate = Carbon::parse($from)->subDay()->toDateString();
-        $opening = $this->balances($openingDate)[Account::KAS];
+        // Kas dan setara kas: akun Kas ditambah semua akun bank
+        $cashCodes = Account::cashCodes();
+        $openingBal = $this->balances($openingDate);
+        $opening = array_reduce($cashCodes, fn ($t, $c) => $t->plus($openingBal[$c] ?? Money::of(0)), Money::of(0));
 
         $flows = DB::table('journal_lines as l')
             ->join('journal_entries as e', 'e.id', '=', 'l.journal_entry_id')
             ->join('accounts as a', 'a.id', '=', 'l.account_id')
-            ->where('a.account_code', Account::KAS)
+            ->whereIn('a.account_code', $cashCodes)
             ->whereBetween('e.entry_date', [$from, $to])
             ->groupBy('e.reference_type')
             ->selectRaw('e.reference_type, SUM(l.debit) - SUM(l.credit) as net')
@@ -349,14 +357,19 @@ class ReportService
             'vehicle_costs' => $get(JournalEntry::REF_VEHICLE_COST)->plus($get(JournalEntry::REF_VEHICLE_COST_BATCH)),
             'supply_purchases' => $get(JournalEntry::REF_SUPPLY_PURCHASE),
             'operating_expenses' => $get(JournalEntry::REF_OPERATING_EXPENSE),
+            'general_adjustments' => $get(JournalEntry::REF_GENERAL),
         ];
         $netOperating = array_reduce($operating, fn ($t, $v) => $t->plus($v), Money::of(0));
         $financing = [
             'capital_contributions' => $get(JournalEntry::REF_MANUAL),
             'owner_withdrawals' => $get(JournalEntry::REF_PRIVE),
+            'opening_balance' => $get(JournalEntry::REF_OPENING),
         ];
         $netFinancing = array_reduce($financing, fn ($t, $v) => $t->plus($v), Money::of(0));
         $netChange = $netOperating->plus($netFinancing);
+
+        $closingBal = $this->balances($to);
+        $accNames = $this->accounts();
 
         return [
             'period' => ['from' => $from, 'to' => $to],
@@ -365,6 +378,209 @@ class ReportService
             'net_change' => Money::str($netChange),
             'opening_cash' => Money::str($opening),
             'closing_cash' => Money::str($opening->plus($netChange)),
+            'closing_by_account' => collect($cashCodes)->map(fn ($c) => ['code' => $c, 'name' => $accNames[$c]->account_name ?? $c, 'amount' => Money::str($closingBal[$c] ?? Money::of(0))])
+                ->filter(fn ($r) => $r['code'] === Account::KAS || (float) $r['amount'] != 0 || ($accNames[$r['code']]->is_active ?? false))->values()->all(),
+        ];
+    }
+
+    /* ------------------------------------------------------------------ */
+    /* 6. Buku besar                                                       */
+    /* ------------------------------------------------------------------ */
+    /**
+     * Buku besar per akun: saldo awal (sebelum $from), mutasi debit/kredit, dan saldo berjalan
+     * menurut saldo normal akun. $code kosong = semua akun yang punya saldo atau mutasi.
+     */
+    public function generalLedger(string $from, string $to, ?string $code = null): array
+    {
+        $acc = $this->accounts();
+        $opening = $this->balances(Carbon::parse($from)->subDay()->toDateString());
+        $codes = $code ? [$code] : $acc->keys()->map(fn ($c) => (string) $c)->all();
+
+        $lines = DB::table('journal_lines as l')
+            ->join('journal_entries as e', 'e.id', '=', 'l.journal_entry_id')
+            ->join('accounts as a', 'a.id', '=', 'l.account_id')
+            ->whereIn('a.account_code', $codes)
+            ->whereBetween('e.entry_date', [$from, $to])
+            ->orderBy('e.entry_date')->orderBy('e.id')->orderBy('l.id')
+            ->get(['a.account_code', 'e.entry_date', 'e.journal_number', 'e.description', 'l.memo', 'l.debit', 'l.credit'])
+            ->groupBy('account_code');
+
+        $ledgers = [];
+        foreach ($codes as $c) {
+            $a = $acc[$c] ?? null;
+            if (! $a) {
+                continue;
+            }
+            $rows = $lines[$c] ?? collect();
+            $start = $opening[$c] ?? Money::of(0);
+            if (! $code && $rows->isEmpty() && $start->isZero()) {
+                continue;
+            }
+            $debitNormal = $a->normal_balance === 'debit';
+            $saldo = $start;
+            $td = Money::of(0);
+            $tc = Money::of(0);
+            $items = [];
+            foreach ($rows as $r) {
+                $d = Money::of($r->debit);
+                $k = Money::of($r->credit);
+                $td = $td->plus($d);
+                $tc = $tc->plus($k);
+                $saldo = $debitNormal ? $saldo->plus($d)->minus($k) : $saldo->plus($k)->minus($d);
+                $items[] = [
+                    'date' => substr((string) $r->entry_date, 0, 10),
+                    'journal_number' => $r->journal_number,
+                    'description' => $r->memo ? "{$r->description} ({$r->memo})" : $r->description,
+                    'debit' => Money::str($d),
+                    'credit' => Money::str($k),
+                    'balance' => Money::str($saldo),
+                ];
+            }
+            $ledgers[] = [
+                'code' => $c,
+                'name' => $a->account_name,
+                'normal_balance' => $a->normal_balance,
+                'opening' => Money::str($start),
+                'rows' => $items,
+                'total_debit' => Money::str($td),
+                'total_credit' => Money::str($tc),
+                'closing' => Money::str($saldo),
+            ];
+        }
+
+        return [
+            'period' => ['from' => $from, 'to' => $to],
+            'account' => $code,
+            'accounts' => $acc->map(fn ($a, $c) => ['code' => (string) $c, 'name' => $a->account_name])->values(),
+            'ledgers' => $ledgers,
+        ];
+    }
+
+    /* ------------------------------------------------------------------ */
+    /* 7. Neraca saldo                                                     */
+    /* ------------------------------------------------------------------ */
+    /**
+     * Neraca saldo periode $from sampai $to: akun riil (aset, kewajiban, ekuitas) per $to,
+     * akun nominal (pendapatan, beban) hanya mutasi periode ini, ditambah laba ditahan
+     * sebelum $from supaya total debit sama dengan total kredit.
+     */
+    public function trialBalance(string $from, string $to): array
+    {
+        $acc = $this->accounts();
+        $real = $this->balances($to);
+        $period = $this->balances($to, $from);
+        $retained = $this->profitOf($this->balances(Carbon::parse($from)->subDay()->toDateString()), $acc);
+        $nominal = ['pendapatan', 'beban_pokok', 'beban'];
+
+        $rows = [];
+        $add = function (string $code, string $name, BigDecimal $amount, bool $debitNormal) use (&$rows) {
+            if ($amount->isZero()) {
+                return;
+            }
+            $debitSide = $debitNormal xor $amount->isNegative();
+            $abs = $amount->abs();
+            $rows[] = ['code' => $code, 'name' => $name,
+                'debit' => Money::str($debitSide ? $abs : Money::of(0)),
+                'credit' => Money::str($debitSide ? Money::of(0) : $abs)];
+        };
+
+        $retainedDone = false;
+        foreach ($acc as $code => $a) {
+            $code = (string) $code;
+            $isNominal = in_array($a->account_type, $nominal, true);
+            if ($isNominal && ! $retainedDone) {
+                $add('', 'Laba ditahan (sebelum periode)', $retained, false);
+                $retainedDone = true;
+            }
+            $add($code, $a->account_name, $isNominal ? $period[$code] : $real[$code], $a->normal_balance === 'debit');
+        }
+        if (! $retainedDone) {
+            $add('', 'Laba ditahan (sebelum periode)', $retained, false);
+        }
+
+        $td = array_reduce($rows, fn ($t, $r) => $t->plus(Money::of($r['debit'])), Money::of(0));
+        $tc = array_reduce($rows, fn ($t, $r) => $t->plus(Money::of($r['credit'])), Money::of(0));
+
+        return [
+            'period' => ['from' => $from, 'to' => $to],
+            'rows' => $rows,
+            'total_debit' => Money::str($td),
+            'total_credit' => Money::str($tc),
+            'is_balanced' => $td->isEqualTo($tc),
+        ];
+    }
+
+    /* ------------------------------------------------------------------ */
+    /* 8. Akurasi prediksi harga                                           */
+    /* ------------------------------------------------------------------ */
+    /**
+     * Membandingkan prediksi harga model (prediksi terakhir sebelum motor terjual)
+     * dengan harga jual nyata. MAPE = rata-rata |harga jual - prediksi| / harga jual.
+     */
+    public function predictionAccuracy(string $from, string $to): array
+    {
+        $sales = DB::table('sales as s')
+            ->join('motorcycles as m', 'm.id', '=', 's.motorcycle_id')
+            ->whereBetween('s.sale_date', [$from, $to])
+            ->orderBy('s.sale_date')->orderBy('s.id')
+            ->get(['s.id', 's.sale_number', 's.sale_date', 's.sale_price', 'm.id as motorcycle_id', 'm.vehicle_code',
+                DB::raw("m.brand || ' ' || m.model || ' ' || m.year as unit")]);
+
+        $rows = [];
+        $without = 0;
+        $sumAbs = 0.0;
+        $sumPct = 0.0;
+        $sumSigned = 0.0;
+        $inRange = 0;
+        foreach ($sales as $s) {
+            $p = DB::table('price_predictions')->where('motorcycle_id', $s->motorcycle_id)
+                ->where('created_at', '<', Carbon::parse($s->sale_date)->addDay()->toDateString())
+                ->orderByDesc('created_at')->orderByDesc('id')
+                ->first(['predicted_price', 'lower_bound', 'upper_bound']);
+            if (! $p) {
+                $without++;
+
+                continue;
+            }
+            $actual = (float) $s->sale_price;
+            $pred = (float) $p->predicted_price;
+            $diff = $actual - $pred;
+            $pct = $actual > 0 ? abs($diff) / $actual : 0;
+            $ok = $actual >= (float) $p->lower_bound && $actual <= (float) $p->upper_bound;
+            $sumAbs += abs($diff);
+            $sumPct += $pct;
+            $sumSigned += $diff;
+            $inRange += $ok ? 1 : 0;
+            $rows[] = [
+                'motorcycle_id' => $s->motorcycle_id,
+                'vehicle_code' => $s->vehicle_code,
+                'unit' => $s->unit,
+                'sale_number' => $s->sale_number,
+                'sale_date' => $s->sale_date,
+                'predicted_price' => Money::str(Money::of($p->predicted_price)),
+                'lower_bound' => Money::str(Money::of($p->lower_bound)),
+                'upper_bound' => Money::str(Money::of($p->upper_bound)),
+                'sale_price' => Money::str(Money::of($s->sale_price)),
+                'difference' => Money::str(Money::of(round($diff, 2))),
+                'error_pct' => round($pct, 4),
+                'in_range' => $ok,
+            ];
+        }
+        $n = count($rows);
+
+        return [
+            'period' => ['from' => $from, 'to' => $to],
+            'rows' => $rows,
+            'summary' => [
+                'evaluated' => $n,
+                'without_prediction' => $without,
+                'mae' => $n ? Money::str(Money::of(round($sumAbs / $n, 2))) : null,
+                'mape' => $n ? round($sumPct / $n, 4) : null,
+                'accuracy' => $n ? round(1 - $sumPct / $n, 4) : null,
+                'bias' => $n ? Money::str(Money::of(round($sumSigned / $n, 2))) : null,
+                'in_range' => $inRange,
+                'in_range_pct' => $n ? round($inRange / $n, 4) : null,
+            ],
         ];
     }
 

@@ -52,13 +52,14 @@ class SupplyService
                 'description' => $data['description'] ?? null,
                 'vendor' => $data['vendor'] ?? null,
                 'amount' => Money::str(Money::of($data['amount'])),
+                'cash_account' => Account::cash($data['cash_account'] ?? null),
             ]);
 
             $qty = $this->qty($p->quantity);
             $this->journal->post($data['purchase_date'], "Pembelian perlengkapan: {$item->label} {$qty} {$item->unit}",
                 JournalEntry::REF_SUPPLY_PURCHASE, $p->id, [
                     ['account' => Account::PERLENGKAPAN, 'debit' => $p->amount],
-                    ['account' => Account::KAS, 'credit' => $p->amount],
+                    ['account' => $p->cash_account, 'credit' => $p->amount],
                 ], $userId);
 
             return $p;
@@ -71,7 +72,7 @@ class SupplyService
         return DB::transaction(function () use ($purchase, $data, $userId) {
             $this->delete($purchase, Money::of($data['amount'] ?? 0));
 
-            return $this->purchase($data, $userId);
+            return $this->purchase($data + ['cash_account' => $purchase->cash_account], $userId);
         });
     }
 
@@ -178,6 +179,7 @@ class SupplyService
         if (SupplyCount::where('period', $period)->exists()) {
             throw new BusinessRuleException('Hitung fisik perlengkapan untuk bulan ini sudah dicatat. Hapus dulu bila ingin menghitung ulang.');
         }
+        PeriodLock::ensureOpen($date);
         if ($later = SupplyCount::where('count_date', '>=', $date)->orderByDesc('count_date')->first()) {
             throw new BusinessRuleException('Tanggal hitung fisik harus setelah hitung fisik terakhir ('.$later->count_date->format('d/m/Y').').');
         }
@@ -254,6 +256,7 @@ class SupplyService
     /** Hanya hitung fisik terakhir yang boleh dihapus (supaya urutan saldo tetap benar). */
     public function deleteCount(SupplyCount $count): void
     {
+        PeriodLock::ensureOpen($count->count_date->toDateString());
         if (SupplyCount::where('count_date', '>', $count->count_date)->exists()) {
             throw new BusinessRuleException('Hanya hitung fisik paling akhir yang bisa dihapus.');
         }

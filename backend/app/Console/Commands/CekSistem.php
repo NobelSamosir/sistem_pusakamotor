@@ -62,7 +62,7 @@ class CekSistem extends Command
 
         $b = $reports->balanceSheet(now()->toDateString());
         $rp = fn ($v) => 'Rp'.number_format((float) $v, 0, ',', '.');
-        $this->line('Saldo hari ini: Kas '.$rp($b['assets']['cash']).' | Persediaan '.$rp($b['assets']['inventory'])
+        $this->line('Saldo hari ini: Kas '.$rp($b['assets']['cash']).' | Bank '.$rp($b['assets']['bank']).' | Persediaan '.$rp($b['assets']['inventory'])
             .' | Modal '.$rp($b['equity']['capital']).' | Neraca '.($b['is_balanced'] ? 'SEIMBANG' : 'TIDAK SEIMBANG'));
 
         $h = $ml->health();
@@ -74,7 +74,7 @@ class CekSistem extends Command
             ['Akun login pemilik', DB::table('users')->where('is_active', true)->exists()],
             [count(Account::CORE).' akun inti tersedia (6 akun Tabel 3.8 + akun perluasan)', Account::whereIn('account_code', Account::CORE)->count() === count(Account::CORE)],
             ['Model ML aktif', (bool) MlModel::active()],
-            ['Setoran modal awal sudah dicatat', DB::table('journal_entries')->where('reference_type', 'manual')->exists()],
+            ['Modal awal sudah dicatat (setoran modal atau saldo awal)', DB::table('journal_entries')->whereIn('reference_type', ['manual', 'opening'])->exists()],
             ['Saldo kas tidak minus', (float) $b['assets']['cash'] >= 0],
             ['Layanan model menyala', (bool) $h],
         ];

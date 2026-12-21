@@ -53,6 +53,7 @@ class DocumentServiceController extends Controller
             'service_type' => ['nullable', MasterOption::rule('jenis_pendapatan')],
             'amount_received' => ['required', 'numeric', 'gt:0'],
             'amount_paid' => ['nullable', 'numeric', 'min:0'],
+            'cash_account' => ['nullable', 'string', 'max:4'],
         ] + PartyResolver::rules('customer.', 'customers', false));
         $data['service_type'] = $data['service_type'] ?? 'lainnya';
         $data['amount_paid'] = $data['amount_paid'] ?? 0;

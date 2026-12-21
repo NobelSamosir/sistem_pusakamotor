@@ -45,7 +45,8 @@ class PurchaseController extends Controller
             'motorcycle' => ['required', 'array'],
             'purchase_date' => ['required', 'date'],
             'purchase_price' => ['required', 'numeric', 'gt:0'],
-            'payment_method' => ['nullable', 'in:tunai,transfer'],
+            'payment_method' => ['nullable', 'in:tunai,transfer,saldo_awal'],
+            'cash_account' => ['nullable', 'string', 'max:4'],
             'notes' => ['nullable', 'string'],
             'recommendation_id' => ['nullable', 'exists:price_recommendations,id'],
         ] + PartyResolver::rules('seller.', 'suppliers'));
@@ -59,6 +60,7 @@ class PurchaseController extends Controller
                 'purchase_date' => $data['purchase_date'],
                 'purchase_price' => $data['purchase_price'],
                 'payment_method' => $data['payment_method'] ?? 'tunai',
+                'cash_account' => $data['cash_account'] ?? null,
                 'notes' => $data['notes'] ?? null,
             ],
             $request->user()->id,
@@ -74,7 +76,8 @@ class PurchaseController extends Controller
         $data = $request->validate([
             'purchase_date' => ['required', 'date'],
             'purchase_price' => ['required', 'numeric', 'gt:0'],
-            'payment_method' => ['nullable', 'in:tunai,transfer'],
+            'payment_method' => ['nullable', 'in:tunai,transfer,saldo_awal'],
+            'cash_account' => ['nullable', 'string', 'max:4'],
             'notes' => ['nullable', 'string'],
         ] + PartyResolver::rules('seller.', 'suppliers'));
 

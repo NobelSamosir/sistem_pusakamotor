@@ -1,4 +1,5 @@
 import { createContext, useCallback, useContext, useRef, useState } from 'react'
+import useLock, { isLocked } from '../lib/useLock'
 
 const Ctx = createContext(null)
 
@@ -71,8 +72,10 @@ export function useSave() {
   return { busy, run }
 }
 
-/** Tombol Ubah / Hapus di setiap baris tabel. */
-export function RowActions({ onEdit, onDelete, disabled }) {
+/** Tombol Ubah / Hapus di setiap baris tabel. Baris di bulan yang sudah tutup buku ditandai Terkunci. */
+export function RowActions({ onEdit, onDelete, disabled, date }) {
+  const until = useLock()
+  if (isLocked(until, date)) return <span className="flex justify-end text-xs text-slate-400">Terkunci</span>
   return (
     <span className="flex justify-end gap-1">
       {onEdit && <button type="button" disabled={disabled} onClick={onEdit} className="rounded-md px-2 py-1 text-xs font-medium text-teal-700 hover:bg-teal-50 disabled:opacity-40">Ubah</button>}

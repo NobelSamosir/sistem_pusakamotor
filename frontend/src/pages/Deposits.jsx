@@ -7,11 +7,14 @@ import MotorPicker from '../components/MotorPicker'
 import IdentityFields, { emptyIdentity, identityPayload } from '../components/IdentityFields'
 import { RowActions, useSave } from '../components/confirm'
 import { Alert, Badge, Button, Card, Input, MoneyInput, PageHeader, Pagination, Select, Table, Textarea, useFlash } from '../components/ui'
+import CashSelect from '../components/CashSelect'
+import useCashAccounts from '../lib/useCashAccounts'
 
-const kosong = () => ({ motorcycle_id: '', deposit_date: today(), amount: '', notes: '' })
+const kosong = () => ({ motorcycle_id: '', deposit_date: today(), amount: '', notes: '', cash_account: '1101' })
 
 export default function Deposits() {
   const [form, setForm] = useState(kosong())
+  const kas = useCashAccounts()
   const [buyer, setBuyer] = useState(emptyIdentity)
   const [edit, setEdit] = useState(null)
   const [status, setStatus] = useState('')
@@ -25,12 +28,12 @@ export default function Deposits() {
 
   const submit = (e) => {
     e.preventDefault(); setError('')
-    const rows = [['Tanggal', tanggal(form.deposit_date)], ['Pembeli', buyer.name], ['Nominal', rupiah(form.amount)]]
+    const rows = [['Tanggal', tanggal(form.deposit_date)], ['Pembeli', buyer.name], ['Nominal', rupiah(form.amount)], ['Diterima di', kas.name(form.cash_account)]]
     if (edit) rows.unshift(['Unit', `${edit.motorcycle?.vehicle_code} · ${unitLabel(edit.motorcycle)}`])
     run({ title: edit ? 'Simpan perubahan uang muka?' : 'Simpan uang muka?', rows }, async () => {
       try {
         if (edit) {
-          await api.put(`/deposits/${edit.id}`, { deposit_date: form.deposit_date, amount: form.amount, notes: form.notes, buyer: identityPayload(buyer) })
+          await api.put(`/deposits/${edit.id}`, { deposit_date: form.deposit_date, amount: form.amount, notes: form.notes, cash_account: form.cash_account, buyer: identityPayload(buyer) })
           setOk('Uang muka diubah dan jurnalnya disesuaikan.')
         } else {
           await api.post('/deposits', { ...form, motorcycle_id: Number(form.motorcycle_id), buyer: identityPayload(buyer) })
@@ -43,7 +46,7 @@ export default function Deposits() {
 
   const ubah = (r) => {
     setEdit(r)
-    setForm({ motorcycle_id: r.motorcycle_id, deposit_date: r.deposit_date.slice(0, 10), amount: Number(r.amount), notes: r.notes || '' })
+    setForm({ motorcycle_id: r.motorcycle_id, deposit_date: r.deposit_date.slice(0, 10), amount: Number(r.amount), notes: r.notes || '', cash_account: r.cash_account || '1101' })
     setBuyer({ ...emptyIdentity, id: r.customer_id, name: r.customer?.customer_name || '', phone: r.customer?.phone || '' })
     window.scrollTo({ top: 0, behavior: 'smooth' })
   }
@@ -61,7 +64,7 @@ export default function Deposits() {
     okLabel: aksi === 'refund' ? 'Ya, kembalikan' : 'Ya, hangus',
     rows: baris(d),
     message: aksi === 'refund'
-      ? 'Kas berkurang dan motor kembali tersedia.'
+      ? `Uang dikembalikan dari ${kas.name(d.cash_account)} dan motor kembali tersedia.`
       : 'Nominal dicatat sebagai pendapatan lain-lain dan motor kembali tersedia.',
   }, async () => {
     setError('')
@@ -87,6 +90,7 @@ export default function Deposits() {
           <div className="md:col-span-2"><IdentityFields kind="customer" title="Identitas pembeli" value={buyer} onChange={setBuyer} /></div>
           <Input label="Tanggal" type="date" value={form.deposit_date} onChange={(e) => setForm({ ...form, deposit_date: e.target.value })} required />
           <MoneyInput label="Nominal uang muka" value={form.amount} onChange={(v) => setForm({ ...form, amount: v })} required />
+          <CashSelect label="Diterima di" value={form.cash_account} onChange={(v) => setForm({ ...form, cash_account: v })} />
           <Textarea label="Keterangan" value={form.notes} onChange={(e) => setForm({ ...form, notes: e.target.value })} />
           <div className="md:col-span-2 flex justify-end gap-2">
             {edit && <Button type="button" variant="secondary" onClick={reset}>Batal ubah</Button>}
@@ -115,7 +119,7 @@ export default function Deposits() {
                   {r.status === 'aktif' && r.motorcycle_id && <Link to={`/penjualan?motor=${r.motorcycle_id}`}><Button variant="ghost" className="px-2 py-1 text-xs">Jual</Button></Link>}
                   {r.status === 'aktif' && <Button variant="ghost" className="px-2 py-1 text-xs" disabled={busy} onClick={() => close(r, 'refund')}>Kembalikan</Button>}
                   {r.status === 'aktif' && <Button variant="ghost" className="px-2 py-1 text-xs" disabled={busy} onClick={() => close(r, 'forfeit')}>Hangus</Button>}
-                  {r.status !== 'dipakai' && <RowActions disabled={busy} onEdit={r.status === 'aktif' ? () => ubah(r) : null} onDelete={() => hapus(r)} />}
+                  {r.status !== 'dipakai' && <RowActions date={r.deposit_date} disabled={busy} onEdit={r.status === 'aktif' ? () => ubah(r) : null} onDelete={() => hapus(r)} />}
                 </span>
               ),
             },

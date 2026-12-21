@@ -7,11 +7,13 @@ import { RowActions, useSave } from '../components/confirm'
 import MasterSelect from '../components/MasterSelect'
 import MotorPicker from '../components/MotorPicker'
 import { Alert, Button, Card, Input, Loading, MoneyInput, PageHeader, StatCard, Table, Tabs, useFlash } from '../components/ui'
+import CashSelect from '../components/CashSelect'
+import useCashAccounts from '../lib/useCashAccounts'
 
 const jml = (q) => (q === null || q === undefined || q === '' ? '-' : Number(q).toLocaleString('id-ID', { maximumFractionDigits: 2 }))
 // Harga per satuan bisa pecahan kecil (misalnya Rp8,5 per ml), jadi jangan dibulatkan
 const rpSatuan = (v) => (v === null || v === undefined || v === '' ? '-' : 'Rp' + Number(v).toLocaleString('id-ID', { maximumFractionDigits: 2 }))
-const kosongBeli = () => ({ purchase_date: today(), item: '', quantity: '', amount: '', vendor: '', description: '' })
+const kosongBeli = () => ({ purchase_date: today(), item: '', quantity: '', amount: '', vendor: '', description: '', cash_account: '1101' })
 const kosongPakai = () => ({ usage_date: today(), item: '', quantity: '', motorcycle_id: '', notes: '' })
 
 export default function Supplies() {
@@ -54,13 +56,14 @@ export default function Supplies() {
 /* ------------------------------------------------------------------ */
 function Pembelian({ data, setError, setOk, reload }) {
   const [form, setForm] = useState(kosongBeli())
+  const kas = useCashAccounts()
   const [editId, setEditId] = useState(null)
   const { busy, run } = useSave()
   const { find } = useMaster()
   const satuan = find('barang_perlengkapan', form.item)?.unit || ''
   const hargaSatuan = Number(form.quantity) > 0 && Number(form.amount) > 0 ? Number(form.amount) / Number(form.quantity) : null
   const nama = (r) => r.item_label || r.description || '-'
-  const ringkas = (f, label) => [['Tanggal', tanggal(f.purchase_date)], ['Barang', label], ['Jumlah', `${jml(f.quantity)} ${f.unit || satuan}`], ['Total harga', rupiah(f.amount)], ['Jurnal', 'Perlengkapan (debit) / Kas (kredit)']]
+  const ringkas = (f, label) => [['Tanggal', tanggal(f.purchase_date)], ['Barang', label], ['Jumlah', `${jml(f.quantity)} ${f.unit || satuan}`], ['Total harga', rupiah(f.amount)], ['Dibayar lewat', kas.name(f.cash_account)]]
 
   const submit = (e) => {
     e.preventDefault(); setError('')
@@ -69,15 +72,15 @@ function Pembelian({ data, setError, setOk, reload }) {
       try {
         if (editId) await api.put(`/supplies/${editId}`, form)
         else await api.post('/supplies', form)
-        setOk(editId ? 'Pembelian perlengkapan diubah.' : 'Pembelian perlengkapan tercatat: Perlengkapan (debit) / Kas (kredit).')
-        setForm({ ...kosongBeli(), purchase_date: form.purchase_date }); setEditId(null)
+        setOk(editId ? 'Pembelian perlengkapan diubah.' : `Pembelian perlengkapan tercatat: Perlengkapan (debit) / ${kas.name(form.cash_account)} (kredit).`)
+        setForm({ ...kosongBeli(), purchase_date: form.purchase_date, cash_account: form.cash_account }); setEditId(null)
         reload()
       } catch (err) { setError(errorMessage(err)) }
     })
   }
   const ubah = (r) => {
     setEditId(r.id)
-    setForm({ purchase_date: r.purchase_date.slice(0, 10), item: r.item || '', quantity: r.quantity ? Number(r.quantity) : '', amount: Number(r.amount), vendor: r.vendor || '', description: r.description || '' })
+    setForm({ purchase_date: r.purchase_date.slice(0, 10), item: r.item || '', quantity: r.quantity ? Number(r.quantity) : '', amount: Number(r.amount), vendor: r.vendor || '', description: r.description || '', cash_account: r.cash_account || '1101' })
     window.scrollTo({ top: 0, behavior: 'smooth' })
   }
   const hapus = (r) => run({ title: 'Hapus pembelian perlengkapan ini?', danger: true, okLabel: 'Ya, hapus', rows: ringkas(r, nama(r)), message: 'Jurnalnya ikut dihapus.' }, async () => {
@@ -94,8 +97,9 @@ function Pembelian({ data, setError, setOk, reload }) {
           <Input label={`Jumlah${satuan ? ` (${satuan})` : ''}`} type="number" min="0.01" step="0.01" value={form.quantity} onChange={(e) => setForm({ ...form, quantity: e.target.value })} required />
           <MoneyInput label="Total harga" value={form.amount} onChange={(v) => setForm({ ...form, amount: v })} required hint={hargaSatuan ? `${rpSatuan(hargaSatuan)} per ${satuan || 'satuan'}` : undefined} />
           <Input label="Toko (opsional)" value={form.vendor} onChange={(e) => setForm({ ...form, vendor: e.target.value })} />
+          <CashSelect value={form.cash_account} onChange={(v) => setForm({ ...form, cash_account: v })} />
           <Input label="Keterangan (opsional)" value={form.description} onChange={(e) => setForm({ ...form, description: e.target.value })} className="md:col-span-2" />
-          <div className="flex items-end justify-end gap-2">
+          <div className="flex items-end justify-end gap-2 md:col-span-4">
             {editId && <Button type="button" variant="secondary" onClick={() => { setEditId(null); setForm(kosongBeli()) }}>Batal ubah</Button>}
             <Button disabled={busy}>{busy ? 'Menyimpan...' : editId ? 'Simpan perubahan' : 'Simpan pembelian'}</Button>
           </div>
@@ -110,7 +114,7 @@ function Pembelian({ data, setError, setOk, reload }) {
             { key: 'harga', label: 'Harga satuan', right: true, render: (r) => (Number(r.quantity) > 0 ? rpSatuan(Number(r.amount) / Number(r.quantity)) : '-') },
             { key: 'amount', label: 'Total', right: true, render: (r) => rupiah(r.amount) },
             { key: 'vendor', label: 'Toko', render: (r) => r.vendor || '-' },
-            { key: 'aksi', label: '', render: (r) => <RowActions disabled={busy} onEdit={() => ubah(r)} onDelete={() => hapus(r)} /> },
+            { key: 'aksi', label: '', render: (r) => <RowActions date={r.purchase_date} disabled={busy} onEdit={() => ubah(r)} onDelete={() => hapus(r)} /> },
           ]}
           rows={data?.purchases}
           empty="Belum ada pembelian perlengkapan."
@@ -314,7 +318,7 @@ function HitungFisik({ data, setError, setOk, reload }) {
             { key: 'book_value', label: 'Saldo buku', right: true, render: (r) => rupiah(r.book_value) },
             { key: 'counted_value', label: 'Nilai sisa fisik', right: true, render: (r) => rupiah(r.counted_value) },
             { key: 'expense_amount', label: 'Beban perlengkapan', right: true, render: (r) => rupiah(r.expense_amount) },
-            { key: 'aksi', label: '', render: (r) => (r.count_date?.slice(0, 10) === data?.last_count_date?.slice(0, 10) ? <RowActions disabled={busy} onDelete={() => hapus(r)} /> : null) },
+            { key: 'aksi', label: '', render: (r) => (r.count_date?.slice(0, 10) === data?.last_count_date?.slice(0, 10) ? <RowActions date={r.count_date} disabled={busy} onDelete={() => hapus(r)} /> : null) },
           ]}
           rows={data?.counts}
           empty="Belum ada hitung fisik."

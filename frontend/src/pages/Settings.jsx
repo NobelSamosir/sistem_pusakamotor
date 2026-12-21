@@ -7,7 +7,9 @@ import useFetch from '../lib/useFetch'
 import useOptions from '../lib/useOptions'
 import useMaster, { reloadMaster } from '../lib/useMaster'
 import { useSave } from '../components/confirm'
-import { Alert, Badge, Button, Card, Input, PageHeader, Select, Table, Tabs, Textarea, useFlash } from '../components/ui'
+import { Alert, Badge, Button, Card, Checkbox, Input, PageHeader, Pagination, Select, Table, Tabs, Textarea, useFlash } from '../components/ui'
+import { monthStart, today } from '../lib/format'
+import { reloadCashAccounts } from '../lib/useCashAccounts'
 
 const GRUP = [
   { value: 'merek', label: 'Merek motor' },
@@ -41,6 +43,8 @@ export default function Settings() {
           { value: 'master', label: 'Data master (dropdown)' },
           { value: 'akun', label: 'Kode rekening' },
           { value: 'saya', label: 'Akun dan kata sandi' },
+          { value: 'riwayat', label: 'Riwayat aktivitas' },
+          { value: 'cadangan', label: 'Cadangan data' },
         ]}
         value={tab}
         onChange={setTab}
@@ -49,6 +53,8 @@ export default function Settings() {
       {tab === 'master' && <MasterData />}
       {tab === 'akun' && <Accounts />}
       {tab === 'saya' && <MyAccount />}
+      {tab === 'riwayat' && <ActivityLog />}
+      {tab === 'cadangan' && <Backup />}
     </div>
   )
 }
@@ -157,17 +163,17 @@ function Accounts() {
   const list = useFetch('/accounts')
   const [error, setError] = useState('')
   const [ok, setOk] = useFlash()
-  const [form, setForm] = useState({ account_type: 'beban', account_code: '', account_name: '' })
+  const [form, setForm] = useState({ account_type: 'beban', account_code: '', account_name: '', is_bank: false })
   const [rename, setRename] = useState(null)
   const awal = { aset: '1', kewajiban: '2', ekuitas: '3', pendapatan: '4', beban: '6' }[form.account_type]
 
   const aksi = async (fn, pesan) => {
     setError('')
-    try { await fn(); setOk(pesan); list.reload() } catch (e) { setError(errorMessage(e)) }
+    try { await fn(); setOk(pesan); list.reload(); reloadCashAccounts() } catch (e) { setError(errorMessage(e)) }
   }
   const tambah = (e) => {
     e.preventDefault()
-    aksi(async () => { await api.post('/accounts', form); setForm({ ...form, account_code: '', account_name: '' }) }, `Akun ${form.account_code} ${form.account_name} ditambahkan.`)
+    aksi(async () => { await api.post('/accounts', { ...form, is_bank: form.account_type === 'aset' && form.is_bank }); setForm({ ...form, account_code: '', account_name: '', is_bank: false }) }, `Akun ${form.account_code} ${form.account_name} ditambahkan.`)
   }
 
   return (
@@ -177,8 +183,11 @@ function Accounts() {
       <form onSubmit={tambah} className="mb-5 grid gap-3 rounded-lg bg-slate-50 p-4 md:grid-cols-4">
         <Select label="Golongan" options={GOLONGAN} value={form.account_type} onChange={(e) => setForm({ ...form, account_type: e.target.value })} required />
         <Input label="Kode akun" value={form.account_code} onChange={(e) => setForm({ ...form, account_code: e.target.value.replace(/\D/g, '').slice(0, 4) })} placeholder={`${awal}xxx`} hint={`4 angka, diawali ${awal}`} required />
-        <Input label="Nama akun" value={form.account_name} onChange={(e) => setForm({ ...form, account_name: e.target.value })} placeholder="Beban Gaji" required />
-        <div className="flex items-end"><Button>Tambah akun</Button></div>
+        <Input label="Nama akun" value={form.account_name} onChange={(e) => setForm({ ...form, account_name: e.target.value })} placeholder={form.is_bank ? 'Bank BCA' : 'Beban Gaji'} required />
+        <div className="flex items-end justify-between gap-3">
+          {form.account_type === 'aset' ? <span className="pb-2"><Checkbox label="Akun bank" checked={form.is_bank} onChange={(e) => setForm({ ...form, is_bank: e.target.checked })} /></span> : <span />}
+          <Button>Tambah akun</Button>
+        </div>
       </form>
       <Table
         columns={[
@@ -189,7 +198,7 @@ function Accounts() {
               <Button className="px-2 py-1" onClick={() => { aksi(() => api.put(`/accounts/${r.id}`, { account_name: rename.name }), 'Nama akun diubah.'); setRename(null) }}>Simpan</Button>
               <Button variant="secondary" className="px-2 py-1" onClick={() => setRename(null)}>Batal</Button>
             </span>
-          ) : r.account_name) },
+          ) : <>{r.account_name}{r.is_bank && <span className="ml-2 rounded-full bg-sky-100 px-2 py-0.5 text-xs text-sky-700">Bank</span>}</>) },
           { key: 'account_type', label: 'Golongan', render: (r) => NAMA_GOLONGAN[r.account_type] || r.account_type },
           { key: 'normal_balance', label: 'Saldo normal' },
           { key: 'is_core', label: 'Keterangan', render: (r) => [r.is_core && 'Akun inti', r.is_used && 'Sudah dipakai'].filter(Boolean).join(', ') || '-' },
@@ -379,5 +388,81 @@ function MyAccount() {
         </form>
       </Card>
     </div>
+  )
+}
+
+/* ------------------------------------------------------------------ */
+/* Riwayat aktivitas                                                    */
+/* ------------------------------------------------------------------ */
+const WARNA_AKSI = {
+  Tambah: 'bg-emerald-100 text-emerald-700', Ubah: 'bg-sky-100 text-sky-700', Hapus: 'bg-rose-100 text-rose-700',
+  Masuk: 'bg-slate-100 text-slate-600', Keluar: 'bg-slate-100 text-slate-600', 'Gagal masuk': 'bg-amber-100 text-amber-800',
+  'Tutup buku': 'bg-violet-100 text-violet-700', 'Buka kembali': 'bg-orange-100 text-orange-800', Unduh: 'bg-teal-100 text-teal-700',
+}
+const waktu = (v) => new Date(v).toLocaleString('id-ID', { timeZone: 'Asia/Jakarta', day: '2-digit', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' })
+
+function ActivityLog() {
+  const [from, setFrom] = useState(monthStart())
+  const [to, setTo] = useState(today())
+  const [page, setPage] = useState(1)
+  const list = useFetch('/activity-logs', { from, to, page })
+  return (
+    <Card>
+      <div className="mb-4 flex gap-3">
+        <Input label="Dari" type="date" value={from} onChange={(e) => { setFrom(e.target.value); setPage(1) }} />
+        <Input label="Sampai" type="date" value={to} onChange={(e) => { setTo(e.target.value); setPage(1) }} />
+      </div>
+      <Alert>{list.error}</Alert>
+      <Table
+        columns={[
+          { key: 'created_at', label: 'Waktu', render: (r) => <span className="whitespace-nowrap">{waktu(r.created_at)}</span> },
+          { key: 'user', label: 'Pengguna', render: (r) => r.user?.name || '-' },
+          { key: 'action', label: 'Aktivitas', render: (r) => <span className={`whitespace-nowrap rounded-full px-2.5 py-0.5 text-xs font-medium ${WARNA_AKSI[r.action] || 'bg-slate-100 text-slate-600'}`}>{r.action}</span> },
+          { key: 'module', label: 'Menu' },
+          { key: 'reference', label: 'Nomor', render: (r) => r.reference || '-' },
+          { key: 'description', label: 'Keterangan', render: (r) => r.description || '-' },
+        ]}
+        rows={list.data?.data}
+        empty={list.loading ? 'Memuat data...' : 'Belum ada aktivitas di periode ini.'}
+      />
+      <Pagination meta={list.data} onPage={setPage} />
+    </Card>
+  )
+}
+
+/* ------------------------------------------------------------------ */
+/* Cadangan data                                                        */
+/* ------------------------------------------------------------------ */
+function Backup() {
+  const last = useFetch('/backup/last')
+  const [busy, setBusy] = useState(false)
+  const [err, setErr] = useState('')
+  const [ok, setOk] = useFlash()
+
+  const unduh = async () => {
+    setBusy(true); setErr('')
+    try {
+      const res = await api.get('/backup', { responseType: 'blob' })
+      const name = /filename="?([^";]+)"?/.exec(res.headers['content-disposition'] || '')?.[1] || 'cadangan-pusaka-motor.zip'
+      const url = URL.createObjectURL(res.data)
+      const a = document.createElement('a'); a.href = url; a.download = name; a.click()
+      setTimeout(() => URL.revokeObjectURL(url), 1000)
+      setOk(`Cadangan diunduh: ${name}`); last.reload()
+    } catch (e) { setErr(errorMessage(e)) } finally { setBusy(false) }
+  }
+
+  return (
+    <Card title="Cadangan data" className="max-w-2xl">
+      <Alert>{err}</Alert>
+      <Alert type="success">{ok}</Alert>
+      <div className="flex flex-wrap items-center justify-between gap-4 rounded-lg bg-slate-50 px-4 py-4">
+        <div>
+          <p className="text-sm text-slate-500">Terakhir diunduh</p>
+          <p className="font-semibold text-slate-800">{last.data?.last ? waktu(last.data.last) : 'Belum pernah'}</p>
+        </div>
+        <Button onClick={unduh} disabled={busy}>{busy ? 'Menyiapkan file...' : 'Unduh cadangan data'}</Button>
+      </div>
+      <p className="mt-3 text-xs text-slate-500">Memulihkan: <code className="rounded bg-slate-100 px-1">php artisan sia:pulihkan-cadangan nama-file.zip</code></p>
+    </Card>
   )
 }

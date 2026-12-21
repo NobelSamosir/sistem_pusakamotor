@@ -7,7 +7,7 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
 
 class Sale extends Model
 {
-    protected $fillable = [
+    protected $fillable = ['cash_account', 
         'sale_number', 'motorcycle_id', 'customer_id', 'user_id', 'sale_date',
         'sale_price', 'hpp_amount', 'gross_profit', 'payment_method', 'notes',
         'sale_type', 'leasing_company', 'down_payment', 'financed_amount', 'disbursement_status',

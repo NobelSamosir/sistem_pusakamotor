@@ -9,7 +9,7 @@ class Purchase extends Model
 {
     protected $fillable = [
         'purchase_number', 'motorcycle_id', 'supplier_id', 'trade_in_sale_id', 'user_id',
-        'purchase_date', 'purchase_price', 'agreed_price', 'deduction_notes', 'payment_method', 'notes',
+        'purchase_date', 'purchase_price', 'agreed_price', 'deduction_notes', 'payment_method', 'cash_account', 'notes',
     ];
 
     protected function casts(): array

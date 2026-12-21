@@ -13,7 +13,7 @@ class AccountSeeder extends Seeder
     public function run(): void
     {
         $akun = [
-            ['1101', 'Kas (tunai dan transfer)',       'aset',        'debit'],
+            ['1101', 'Kas',                            'aset',        'debit'],
             ['1201', 'Persediaan Kendaraan',           'aset',        'debit'],
             ['3101', 'Modal Pemilik',                  'ekuitas',     'kredit'],
             ['4101', 'Pendapatan Penjualan Kendaraan', 'pendapatan',  'kredit'],
@@ -41,6 +41,14 @@ class AccountSeeder extends Seeder
                     'updated_at' => now(),
                 ]
             );
+        }
+
+        // Akun bank awal (bisa diganti nama atau ditambah bank lain di menu Kode rekening)
+        if (! DB::table('accounts')->where('is_bank', true)->exists() && ! DB::table('accounts')->where('account_code', '1103')->exists()) {
+            DB::table('accounts')->insert([
+                'account_code' => '1103', 'account_name' => 'Bank BRI', 'account_type' => 'aset', 'normal_balance' => 'debit',
+                'is_bank' => true, 'is_active' => true, 'created_at' => now(), 'updated_at' => now(),
+            ]);
         }
     }
 }

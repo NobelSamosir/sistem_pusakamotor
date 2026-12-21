@@ -72,6 +72,7 @@ class VehicleCostService
                 'motorcycle_id' => $motorcycle->id,
                 'user_id' => $userId,
                 'cost_date' => $data['cost_date'],
+                'cash_account' => Account::cash($data['cash_account'] ?? null),
             ]);
             foreach ($items as $item) {
                 VehicleCost::create([
@@ -118,6 +119,9 @@ class VehicleCostService
             if (! empty($data['cost_date']) && $data['cost_date'] !== $batch->cost_date->toDateString()) {
                 $batch->update(['cost_date' => $data['cost_date']]);
                 VehicleCost::where('batch_id', $batch->id)->update(['cost_date' => $data['cost_date']]);
+            }
+            if (! empty($data['cash_account'])) {
+                $batch->update(['cash_account' => Account::cash($data['cash_account'])]);
             }
             $cost->update([
                 'cost_category' => $data['cost_category'] ?? $cost->cost_category,
@@ -180,7 +184,7 @@ class VehicleCostService
             ];
             $total = $total->plus(Money::of($c->amount));
         }
-        $lines[] = ['account' => Account::KAS, 'credit' => Money::str($total)];
+        $lines[] = ['account' => $batch->cash_account ?: Account::KAS, 'credit' => Money::str($total)];
 
         $m = $batch->motorcycle;
         $this->journal->post(

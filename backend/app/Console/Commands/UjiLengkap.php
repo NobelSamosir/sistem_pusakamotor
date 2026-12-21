@@ -17,7 +17,10 @@ use App\Models\Setting;
 use App\Models\User;
 use App\Models\Supplier;
 use App\Models\VehicleCostBatch;
+use App\Services\BackupService;
 use App\Services\CapitalService;
+use App\Services\GeneralJournalService;
+use App\Services\PeriodLock;
 use App\Services\DocumentServiceService;
 use App\Services\DepositService;
 use App\Services\Dss\DssRules;
@@ -253,7 +256,7 @@ class UjiLengkap extends Command
             $cek('AK perlengkapan', $cf['operating']['supply_purchases'], '-1000000.00');
             $cek('AK operasi bersih', $cf['operating']['net'], '-3650000.00');
             $cek('AK prive', $cf['financing']['owner_withdrawals'], '-2000000.00');
-            $cek('AK kas akhir = neraca', $cf['closing_cash'], $bs['assets']['cash']);
+            $cek('AK kas akhir = neraca', $cf['closing_cash'], $bs['assets']['cash_and_bank']);
             $st = $R->stock();
             $cek('Stok milik showroom (tambahan)', $st['total_units'] - $st0['total_units'], 1);
             $ps = $R->purchasesSales('2099-01-01', '2099-01-30');
@@ -421,6 +424,140 @@ class UjiLengkap extends Command
                 'sale_type' => 'kredit', 'leasing_company' => 'Adira Finance', 'down_payment' => 10000000,
                 'trade_in' => ['motorcycle' => $lama, 'value' => 8000000, 'supplier_id' => $rinaJual->id]]);
             $cek('Tukar tambah kredit: Kas 2 jt + Persediaan 8 jt + Piutang 10 jt = Pendapatan 20 jt', $baris($tt3), '1101 D 2000000.00, 1102 D 10000000.00, 1201 D 8000000.00, 4101 K 20000000.00');
+
+            // ---------------- Revisi: saldo awal, jurnal umum, buku besar, neraca saldo, tutup buku (April 2099)
+            Setting::put(PeriodLock::KEY, null);
+            $R = fn () => $S(ReportService::class);
+            $pAwal = $S(PurchaseService::class)->create($m('UJIAWAL1', 'Yamaha', 'NMAX', 2021), ['supplier_id' => $budi->id, 'purchase_date' => '2099-04-01', 'purchase_price' => 10000000, 'payment_method' => 'saldo_awal']);
+            $lines = fn (JournalEntry $e) => $e->lines()->with('account')->get()->map(fn ($l) => $l->account->account_code.(Money::of($l->debit)->isPositive() ? ' D ' : ' K ').Money::str(Money::of($l->debit)->plus(Money::of($l->credit))))->sort()->implode(', ');
+            $jAwal = JournalEntry::where('reference_type', JournalEntry::REF_PURCHASE)->where('reference_id', $pAwal->id)->first();
+            $cek('Stok awal: Persediaan / Modal, tanpa kas', $lines($jAwal), '1201 D 10000000.00, 3101 K 10000000.00');
+            $S(GeneralJournalService::class)->saveOpening('2099-04-01', 5000000, 1000000);
+            $S(GeneralJournalService::class)->saveOpening('2099-04-01', 7000000, 1000000);
+            $op = JournalEntry::where('reference_type', JournalEntry::REF_OPENING)->get();
+            $cek('Saldo awal: satu jurnal, Kas + Perlengkapan = Modal', $op->count().' | '.$lines($op->first()), '1 | 1101 D 7000000.00, 1301 D 1000000.00, 3101 K 8000000.00');
+            $cek('Saldo awal: motor stok awal terhitung', $S(GeneralJournalService::class)->opening()['motor_units'] >= 1 ? 'ya' : 'tidak', 'ya');
+
+            $gj = $S(GeneralJournalService::class);
+            $tolak('Jurnal umum: tidak seimbang ditolak', fn () => $gj->create('2099-04-10', 'Uji', [['account_code' => '6101', 'debit' => 100], ['account_code' => '1101', 'credit' => 90]]));
+            $tolak('Jurnal umum: satu baris ditolak', fn () => $gj->create('2099-04-10', 'Uji', [['account_code' => '6101', 'debit' => 100]]));
+            $tolak('Jurnal umum: akun persediaan ditolak', fn () => $gj->create('2099-04-10', 'Uji', [['account_code' => '1201', 'debit' => 100], ['account_code' => '1101', 'credit' => 100]]));
+            $tolak('Jurnal umum: debit dan kredit di satu baris ditolak', fn () => $gj->create('2099-04-10', 'Uji', [['account_code' => '6101', 'debit' => 100, 'credit' => 100], ['account_code' => '1101', 'credit' => 100]]));
+            $ju = $gj->create('2099-04-10', 'Koreksi beban listrik belum dicatat', [['account_code' => '6101', 'debit' => 250000], ['account_code' => '1101', 'credit' => 250000]]);
+            $ju = $gj->update($ju, '2099-04-10', 'Koreksi beban listrik belum dicatat', [['account_code' => '6101', 'debit' => 300000], ['account_code' => '1101', 'credit' => 300000]]);
+            $cek('Jurnal umum: diubah jadi 300 rb', $lines($ju), '1101 K 300000.00, 6101 D 300000.00');
+
+            $cf = $R()->cashFlow('2099-04-01', '2099-04-30');
+            $bsA = $R()->balanceSheet('2099-04-30', '2099-04-01');
+            $cek('Arus kas: saldo awal kas di aktivitas pendanaan', $cf['financing']['opening_balance'], '7000000.00');
+            $cek('Arus kas: koreksi jurnal umum ikut dihitung', $cf['operating']['general_adjustments'], '-300000.00');
+            $cek('Arus kas: stok awal tidak mengurangi kas', $cf['operating']['motorcycle_purchases'], '0.00');
+            $cek('Arus kas: kas akhir = kas dan bank di neraca', $cf['closing_cash'], $bsA['assets']['cash_and_bank']);
+            $bb = $R()->generalLedger('2099-04-01', '2099-04-30', '1101')['ledgers'][0];
+            $cek('Buku besar Kas: saldo akhir = kas di neraca', $bb['closing'], $bsA['assets']['cash']);
+            $cek('Buku besar Kas: saldo awal = kas akhir Maret', $bb['opening'], $R()->balanceSheet('2099-03-31')['assets']['cash']);
+            $semua = $R()->generalLedger('2099-04-01', '2099-04-30')['ledgers'];
+            $cek('Buku besar semua akun: total debit = total kredit', Money::str(collect($semua)->reduce(fn ($t, $l) => $t->plus(Money::of($l['total_debit'])), Money::of(0))), Money::str(collect($semua)->reduce(fn ($t, $l) => $t->plus(Money::of($l['total_credit'])), Money::of(0))));
+            $nsA = $R()->trialBalance('2099-04-01', '2099-04-30');
+            $cek('Neraca saldo April seimbang', $nsA['is_balanced'] ? 'ya' : 'tidak', 'ya');
+            $cek('Neraca saldo: Kas sama dengan neraca', collect($nsA['rows'])->firstWhere('code', '1101')['debit'] ?? '-', $bsA['assets']['cash']);
+            $cek('Neraca saldo: beban April memuat koreksi', collect($nsA['rows'])->firstWhere('code', '6101')['debit'] ?? '-', '300000.00');
+            $cek('Neraca saldo Maret seimbang', $R()->trialBalance('2099-03-01', '2099-03-31')['is_balanced'] ? 'ya' : 'tidak', 'ya');
+
+            // Tutup buku sampai April 2099
+            $tolak('Tutup buku: bulan yang belum berakhir ditolak', fn () => PeriodLock::close(now()->format('Y-m')));
+            Setting::put(PeriodLock::KEY, '2099-04-30');
+            $tolak('Tutup buku: tambah beban di April ditolak', fn () => $S(OperatingExpenseService::class)->create(['expense_date' => '2099-04-20', 'category' => 'listrik', 'amount' => 50000]));
+            $tolak('Tutup buku: hapus jurnal umum April ditolak', fn () => $S(CapitalService::class)->deleteEntry($ju->fresh()));
+            $tolak('Tutup buku: ubah saldo awal ditolak', fn () => $gj->saveOpening('2099-04-01', 1, 0));
+            $tolak('Tutup buku: hapus pembelian stok awal ditolak', fn () => $S(PurchaseService::class)->delete($pAwal->fresh()));
+            $tolak('Tutup buku: catat pembelian bertanggal April ditolak', fn () => $S(PurchaseService::class)->create($m('UJIKUNCI1', 'Honda', 'Beat', 2020), ['supplier_id' => $budi->id, 'purchase_date' => '2099-04-29', 'purchase_price' => 5000000]));
+            $mei = $S(OperatingExpenseService::class)->create(['expense_date' => '2099-05-02', 'category' => 'listrik', 'amount' => 50000]);
+            $cek('Tutup buku: transaksi Mei tetap bisa', $mei->exists ? 'ya' : 'tidak', 'ya');
+            $cek('Tutup buku: motor stok awal tetap ada', Motorcycle::where('frame_number', 'UJIAWAL1')->exists() ? 'ya' : 'tidak', 'ya');
+            $cek('Buka kembali: kunci mundur satu bulan', PeriodLock::reopen(), '2099-03-31');
+            $S(CapitalService::class)->deleteEntry($ju->fresh());
+            $cek('Buka kembali: jurnal umum April bisa dihapus', JournalEntry::whereKey($ju->id)->exists() ? 'masih ada' : 'terhapus', 'terhapus');
+            Setting::put(PeriodLock::KEY, null);
+
+            // Akurasi prediksi: motor ttA terjual 20 jt (5 Maret 2099), prediksi 19 jt, rentang 17 sampai 21 jt
+            $mlId = DB::table('ml_models')->value('id');
+            if ($mlId) {
+                DB::table('price_predictions')->insert(['motorcycle_id' => $ttA->id, 'ml_model_id' => $mlId, 'input_snapshot' => '{}',
+                    'predicted_price' => 19000000, 'lower_bound' => 17000000, 'upper_bound' => 21000000, 'created_at' => '2099-03-04 10:00:00', 'updated_at' => '2099-03-04 10:00:00']);
+                $ak = $R()->predictionAccuracy('2099-03-01', '2099-03-31');
+                $row = collect($ak['rows'])->firstWhere('motorcycle_id', $ttA->id);
+                $cek('Akurasi prediksi: selisih dan persen error', ($row['difference'] ?? '-').' | '.($row['error_pct'] ?? '-').' | '.(($row['in_range'] ?? false) ? 'dalam rentang' : 'luar'), '1000000.00 | 0.05 | dalam rentang');
+                $cek('Akurasi prediksi: MAPE dan akurasi', $ak['summary']['mape'].' | '.$ak['summary']['accuracy'], '0.05 | 0.95');
+            }
+
+            // Cadangan data: urutan tabel dan pulihkan ulang
+            $urut = $S(BackupService::class)->tables();
+            $cek('Cadangan: tabel induk sebelum tabel anak', (array_search('journal_entries', $urut) < array_search('journal_lines', $urut) && array_search('motorcycles', $urut) < array_search('purchases', $urut)) ? 'ya' : 'tidak', 'ya');
+            [$file] = $S(BackupService::class)->make();
+            $jl = JournalLine::count();
+            $mc = Motorcycle::count();
+            $hasilPulih = $S(BackupService::class)->restore($file);
+            @unlink($file);
+            $cek('Cadangan: pulihkan mengembalikan jumlah baris yang sama', JournalLine::count().' | '.Motorcycle::count(), "{$jl} | {$mc}");
+            $cek('Cadangan: neraca tetap seimbang setelah dipulihkan', $R()->balanceSheet('2099-04-30')['is_balanced'] ? 'ya' : 'tidak', 'ya');
+
+            // ---------------- Akun bank (Juni 2099)
+            Setting::put(PeriodLock::KEY, null);
+            $bank = \App\Models\Account::firstOrCreate(['account_code' => '1199'], ['account_name' => 'Bank Uji', 'account_type' => 'aset', 'normal_balance' => 'debit', 'is_bank' => true, 'is_active' => true]);
+            $bk = $bank->account_code;
+            $cek('Akun bank masuk daftar kas dan bank', in_array($bk, \App\Models\Account::cashCodes(), true) ? 'ya' : 'tidak', 'ya');
+            $cs = $S(CapitalService::class);
+            $jm = $cs->deposit('2099-06-01', 10000000, 'Setoran modal ke bank', null, $bk);
+            $cek('Setoran modal ke bank: Bank / Modal', $lines($jm), "{$bk} D 10000000.00, 3101 K 10000000.00");
+            $tolak('Akun kas tidak dikenal ditolak', fn () => $cs->deposit('2099-06-01', 1000, 'x', null, '4101'));
+            $pBank = $S(PurchaseService::class)->create($m('UJIBANK1', 'Honda', 'Genio', 2021), ['supplier_id' => $budi->id, 'purchase_date' => '2099-06-02', 'purchase_price' => 5000000, 'cash_account' => $bk]);
+            $cek('Pembelian lewat bank: Persediaan / Bank, metode transfer', $lines(JournalEntry::where('reference_type', 'purchase')->where('reference_id', $pBank->id)->first()).' | '.$pBank->payment_method, "{$bk} K 5000000.00, 1201 D 5000000.00 | transfer");
+            $S(PurchaseService::class)->update($pBank->fresh(), ['supplier_id' => $budi->id, 'purchase_date' => '2099-06-02', 'purchase_price' => 5000000]);
+            $cek('Ubah pembelian tanpa pilih akun: tetap lewat bank', $lines(JournalEntry::where('reference_type', 'purchase')->where('reference_id', $pBank->id)->first()), "{$bk} K 5000000.00, 1201 D 5000000.00");
+            $sBank = $S(SaleService::class)->create(['motorcycle_id' => $pBank->motorcycle_id, 'customer_id' => $andi->id, 'sale_date' => '2099-06-03', 'sale_price' => 7000000, 'cash_account' => $bk]);
+            $cek('Penjualan diterima di bank', JournalEntry::where('reference_type', 'sale')->where('reference_id', $sBank->id)->get()->flatMap->lines->first(fn ($l) => Money::of($l->debit)->isPositive() && $l->account->account_code === $bk) ? 'ya' : 'tidak', 'ya');
+            $exBank = $S(OperatingExpenseService::class)->create(['expense_date' => '2099-06-04', 'category' => 'listrik', 'amount' => 400000, 'cash_account' => $bk]);
+            $cek('Beban dibayar dari bank', $exBank->cash_account, $bk);
+            $tolak('Pindah dana ke akun yang sama ditolak', fn () => $cs->transfer('2099-06-05', $bk, $bk, 1000));
+            $tolak('Pindah dana melebihi saldo bank ditolak', fn () => $cs->transfer('2099-06-05', $bk, '1101', 999999999));
+            $tr = $cs->transfer('2099-06-05', $bk, '1101', 2000000, null, null);
+            $cek('Pindah dana bank ke kas: Kas / Bank', $lines($tr), "1101 D 2000000.00, {$bk} K 2000000.00");
+            $tolak('Prive dari bank melebihi saldo ditolak', fn () => $cs->withdraw('2099-06-06', 999999999, 'x', null, $bk));
+            $pv = $cs->withdraw('2099-06-06', 100000, 'Prive dari bank', null, $bk);
+            $pv = $cs->updateEntry($pv, '2099-06-06', 150000, 'Prive dari bank');
+            $cek('Ubah prive: akun bank tetap', $lines($pv), "{$bk} K 150000.00, 3102 D 150000.00");
+            $cfJ = $R()->cashFlow('2099-06-01', '2099-06-30');
+            $bsJ = $R()->balanceSheet('2099-06-30', '2099-06-01');
+            $saldoBank = collect($bsJ['assets']['accounts'])->firstWhere('code', $bk)['amount'] ?? '-';
+            $cek('Neraca: saldo bank tampil terpisah', $saldoBank, '9450000.00');
+            $kode = collect($bsJ['assets']['accounts'])->pluck('code');
+            $cek('Neraca: akun bank tampil sebelum piutang', $kode->search($bk) < $kode->search('1102') ? 'ya' : 'tidak', 'ya');
+            $cek('Arus kas: kas akhir = kas dan bank di neraca (Juni)', $cfJ['closing_cash'], $bsJ['assets']['cash_and_bank']);
+            $cek('Arus kas: pindah dana tidak mengubah total kas', Money::str(Money::of($cfJ['closing_cash'])->minus(Money::of($cfJ['opening_cash']))), $cfJ['net_change']);
+            $cek('Arus kas: setoran modal ke bank terhitung', $cfJ['financing']['capital_contributions'], '10000000.00');
+            $cek('Arus kas: rincian saldo akhir per akun', collect($cfJ['closing_by_account'])->firstWhere('code', $bk)['amount'] ?? '-', '9450000.00');
+            $cek('Buku besar bank: saldo akhir', $R()->generalLedger('2099-06-01', '2099-06-30', $bk)['ledgers'][0]['closing'], '9450000.00');
+            $cek('Neraca saldo Juni seimbang (dengan bank)', $R()->trialBalance('2099-06-01', '2099-06-30')['is_balanced'] ? 'ya' : 'tidak', 'ya');
+            $op = $S(GeneralJournalService::class)->saveOpening('2099-06-01', 1000000, 0, null, [$bk => 3000000]);
+            $cek('Saldo awal bank', collect($op['banks'])->firstWhere('code', $bk)['amount'] ?? '-', '3000000.00');
+            $cek('Saldo awal: Kas + Bank = Modal', $lines(JournalEntry::where('reference_type', 'opening')->first()), "1101 D 1000000.00, {$bk} D 3000000.00, 3101 K 4000000.00");
+            $tolak('Saldo awal: akun bukan bank ditolak', fn () => $S(GeneralJournalService::class)->saveOpening('2099-06-01', 0, 0, null, ['4101' => 1000]));
+
+            // Riwayat aktivitas lewat API (middleware): simpan jurnal umum lalu cek catatannya
+            $owner = User::where('is_active', true)->orderBy('id')->first();
+            $token = $owner->createToken('uji-aktivitas')->plainTextToken;
+            $req = Request::create('/api/journals/general', 'POST', [], [], [], ['HTTP_AUTHORIZATION' => "Bearer {$token}", 'HTTP_ACCEPT' => 'application/json', 'CONTENT_TYPE' => 'application/json'],
+                json_encode(['entry_date' => '2099-05-03', 'description' => 'UJI aktivitas', 'lines' => [['account_code' => '6101', 'debit' => 1000], ['account_code' => '1101', 'credit' => 1000]]]));
+            $res = app(\Illuminate\Contracts\Http\Kernel::class)->handle($req);
+            $num = json_decode($res->getContent(), true)['journal_number'] ?? null;
+            $log = \App\Models\ActivityLog::latest('id')->first();
+            $cek('Riwayat aktivitas: simpan jurnal umum tercatat', $res->getStatusCode().' | '.$log?->action.' | '.$log?->module.' | '.($log?->reference === $num ? 'nomor cocok' : $log?->reference), '201 | Tambah | Jurnal umum | nomor cocok');
+            $req = Request::create('/api/journals/general', 'POST', [], [], [], ['HTTP_AUTHORIZATION' => "Bearer {$token}", 'HTTP_ACCEPT' => 'application/json', 'CONTENT_TYPE' => 'application/json'],
+                json_encode(['entry_date' => '2099-05-03', 'description' => 'UJI gagal', 'lines' => [['account_code' => '6101', 'debit' => 1000], ['account_code' => '1101', 'credit' => 999]]]));
+            $jumlahLog = \App\Models\ActivityLog::count();
+            $res = app(\Illuminate\Contracts\Http\Kernel::class)->handle($req);
+            $cek('Riwayat aktivitas: simpan yang gagal tidak dicatat', $res->getStatusCode().' | '.(\App\Models\ActivityLog::count() - $jumlahLog), '422 | 0');
 
             $cek('Total debit = total kredit (seluruh jurnal)', Money::str(Money::of(JournalLine::sum('debit'))), Money::str(Money::of(JournalLine::sum('credit'))));
             foreach (JournalEntry::with('lines')->where('id', '>', $startId)->get() as $e) {

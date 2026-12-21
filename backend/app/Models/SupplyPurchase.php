@@ -7,7 +7,7 @@ use Illuminate\Database\Eloquent\Model;
 /** Pembelian perlengkapan (bahan habis pakai) seperti cat, dempul, amplas, oli. */
 class SupplyPurchase extends Model
 {
-    protected $fillable = ['user_id', 'purchase_date', 'item', 'quantity', 'unit', 'description', 'vendor', 'amount'];
+    protected $fillable = ['cash_account', 'user_id', 'purchase_date', 'item', 'quantity', 'unit', 'description', 'vendor', 'amount'];
 
     protected function casts(): array
     {

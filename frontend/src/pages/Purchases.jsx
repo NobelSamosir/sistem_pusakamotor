@@ -7,18 +7,25 @@ import MotorFields, { emptyMotor, motorPayload } from '../components/MotorFields
 import IdentityFields, { emptyIdentity as emptyParty, identityPayload } from '../components/IdentityFields'
 import { RowActions, useSave } from '../components/confirm'
 import PhotoPicker from '../components/PhotoPicker'
-import { Alert, Button, Card, Input, MoneyInput, PageHeader, Pagination, Select, Table, Textarea } from '../components/ui'
+import CashSelect from '../components/CashSelect'
+import useCashAccounts from '../lib/useCashAccounts'
+import { Alert, Button, Card, Input, MoneyInput, PageHeader, Pagination, Table, Textarea } from '../components/ui'
 
+const STOK_AWAL = { value: 'saldo_awal', label: 'Stok awal (tanpa kas)' }
+// Nilai pilihan: kode akun kas/bank, atau saldo_awal
+const bayar = (v) => (v === 'saldo_awal' ? { payment_method: 'saldo_awal' } : { payment_method: v === '1101' ? 'tunai' : 'transfer', cash_account: v || '1101' })
 const emptyIdentity = { frame_number: '', engine_number: '', license_plate: '', bpkb_number: '', color: '', condition_notes: '' }
 
 export default function Purchases() {
   const navigate = useNavigate()
-  const fromDss = useLocation().state // dikirim dari halaman Rekomendasi Harga (DSS beli)
+  const navState = useLocation().state
+  const kas = useCashAccounts()
+  const fromDss = navState?.stokAwal ? null : navState // dikirim dari halaman Rekomendasi Harga (DSS beli)
   const [motor, setMotor] = useState(fromDss?.motor || emptyMotor)
   const [ident, setIdent] = useState(emptyIdentity)
   const [form, setForm] = useState({
     // Dari DSS beli: harga beli = harga penawaran dikurangi perkiraan biaya (uang yang dibayar ke penjual)
-    purchase_date: today(), purchase_price: fromDss?.price ? Math.max(Number(fromDss.price) - Number(fromDss.deduction || 0), 0) : '', payment_method: 'tunai', notes: '',
+    purchase_date: today(), purchase_price: fromDss?.price ? Math.max(Number(fromDss.price) - Number(fromDss.deduction || 0), 0) : '', payment_method: navState?.stokAwal ? 'saldo_awal' : '1101', notes: '',
   })
   const [error, setError] = useState('')
   const [ok, setOk] = useState('')
@@ -41,6 +48,7 @@ export default function Purchases() {
         ['Nomor rangka', ident.frame_number],
         ['Penjual', seller.name],
         ['Harga beli', rupiah(harga)],
+        ['Dibayar lewat', form.payment_method === 'saldo_awal' ? STOK_AWAL.label : kas.name(form.payment_method)],
       ],
     }, async () => {
     try {
@@ -49,7 +57,7 @@ export default function Purchases() {
         seller: identityPayload(seller),
         purchase_date: form.purchase_date,
         purchase_price: harga,
-        payment_method: form.payment_method,
+        ...bayar(form.payment_method),
         notes: form.notes,
         recommendation_id: fromDss?.recommendationId || null,
       })
@@ -68,7 +76,7 @@ export default function Purchases() {
   const ubah = (r) => {
     setEdit({
       id: r.id, number: r.purchase_number, unit: `${r.motorcycle.vehicle_code} · ${r.motorcycle.brand} ${r.motorcycle.model} ${r.motorcycle.year}`,
-      purchase_date: r.purchase_date.slice(0, 10), purchase_price: Number(r.purchase_price), payment_method: r.payment_method || 'tunai', notes: r.notes || '',
+      purchase_date: r.purchase_date.slice(0, 10), purchase_price: Number(r.purchase_price), payment_method: r.payment_method === 'saldo_awal' ? 'saldo_awal' : (r.cash_account || '1101'), notes: r.notes || '',
       seller: r.supplier ? { ...emptyParty, id: r.supplier_id, name: r.supplier.supplier_name, phone: r.supplier.phone || '', id_number: r.supplier.id_number || '', address: r.supplier.address || '' } : emptyParty,
     })
     setOk(''); setError('')
@@ -82,7 +90,7 @@ export default function Purchases() {
       try {
         await api.put(`/purchases/${edit.id}`, {
           purchase_date: edit.purchase_date, purchase_price: paid,
-          payment_method: edit.payment_method, notes: edit.notes, seller: identityPayload(edit.seller),
+          ...bayar(edit.payment_method), notes: edit.notes, seller: identityPayload(edit.seller),
         })
         setOk('Pembelian diubah dan jurnalnya disesuaikan.'); setEdit(null); list.reload()
       } catch (err) { setError(errorMessage(err)) }
@@ -129,7 +137,7 @@ export default function Purchases() {
             </div>
             <Input label="Tanggal beli" type="date" value={form.purchase_date} onChange={(e) => setForm({ ...form, purchase_date: e.target.value })} required />
             <MoneyInput label="Harga beli" value={form.purchase_price} onChange={(v) => setForm({ ...form, purchase_price: v })} required />
-            <Select label="Metode bayar" options={[{ value: 'tunai', label: 'Tunai' }, { value: 'transfer', label: 'Transfer' }]} value={form.payment_method} onChange={(e) => setForm({ ...form, payment_method: e.target.value })} />
+            <CashSelect extra={[STOK_AWAL]} value={form.payment_method} onChange={(v) => setForm({ ...form, payment_method: v })} />
             <Textarea label="Keterangan" className="md:col-span-2" value={form.notes} onChange={(e) => setForm({ ...form, notes: e.target.value })} />
           </div>
           <div className="mt-5 flex justify-end">
@@ -145,7 +153,7 @@ export default function Purchases() {
             <div className="md:col-span-2"><IdentityFields kind="supplier" title="Identitas penjual" value={edit.seller} onChange={(v) => setEdit({ ...edit, seller: v })} /></div>
             <Input label="Tanggal beli" type="date" value={edit.purchase_date} onChange={(e) => setEdit({ ...edit, purchase_date: e.target.value })} required />
             <MoneyInput label="Harga beli" value={edit.purchase_price} onChange={(v) => setEdit({ ...edit, purchase_price: v })} required />
-            <Select label="Metode bayar" options={[{ value: 'tunai', label: 'Tunai' }, { value: 'transfer', label: 'Transfer' }]} value={edit.payment_method} onChange={(e) => setEdit({ ...edit, payment_method: e.target.value })} />
+            <CashSelect extra={[STOK_AWAL]} value={edit.payment_method} onChange={(v) => setEdit({ ...edit, payment_method: v })} />
             <Textarea label="Keterangan" value={edit.notes} onChange={(e) => setEdit({ ...edit, notes: e.target.value })} />
             <div className="md:col-span-2 flex justify-end gap-2">
               <Button type="button" variant="secondary" onClick={() => setEdit(null)}>Batal ubah</Button>
@@ -163,11 +171,11 @@ export default function Purchases() {
             { key: 'purchase_number', label: 'No.' },
             { key: 'purchase_date', label: 'Tanggal', render: (r) => tanggal(r.purchase_date) },
             { key: 'unit', label: 'Unit', render: (r) => <Link className="text-teal-700" to={`/motor/${r.motorcycle_id}`}>{r.motorcycle.brand} {r.motorcycle.model} {r.motorcycle.year}</Link> },
-            { key: 'supplier', label: 'Penjual', render: (r) => r.supplier?.supplier_name },
+            { key: 'supplier', label: 'Penjual', render: (r) => <>{r.supplier?.supplier_name}{r.payment_method === 'saldo_awal' && <span className="ml-2 rounded-full bg-violet-100 px-2 py-0.5 text-xs text-violet-700">Stok awal</span>}</> },
             { key: 'purchase_price', label: 'Harga beli', right: true, render: (r) => rupiah(r.purchase_price) },
             { key: 'aksi', label: '', render: (r) => (r.payment_method === 'tukar_tambah'
               ? <span className="text-xs text-amber-700">Dari tukar tambah</span>
-              : <RowActions disabled={busy} onEdit={r.motorcycle.status !== 'terjual' ? () => ubah(r) : null} onDelete={r.motorcycle.status !== 'terjual' ? () => hapus(r) : null} />) },
+              : <RowActions date={r.purchase_date} disabled={busy} onEdit={r.motorcycle.status !== 'terjual' ? () => ubah(r) : null} onDelete={r.motorcycle.status !== 'terjual' ? () => hapus(r) : null} />) },
           ]}
           rows={list.data?.data}
         />

@@ -43,6 +43,7 @@ class DocumentServiceService
                 'amount_received' => Money::str($received),
                 'amount_paid' => Money::str($paid),
                 'fee' => Money::str($fee),
+                'cash_account' => Account::cash($data['cash_account'] ?? null),
             ]);
 
             $label = [
@@ -52,7 +53,7 @@ class DocumentServiceService
             $this->journal->post($s->service_date->toDateString(),
                 $label.($s->license_plate ? " {$s->license_plate}" : '').($s->description ? " - {$s->description}" : ''),
                 JournalEntry::REF_DOCUMENT_SERVICE, $s->id, [
-                    ['account' => Account::KAS, 'debit' => $s->fee],
+                    ['account' => $s->cash_account, 'debit' => $s->fee],
                     // Akun pendapatan mengikuti pengaturan jenis pendapatan, cadangan Pendapatan Lain-lain
                     ['account' => MasterOption::accountFor('jenis_pendapatan', $s->service_type, Account::PENDAPATAN_LAIN), 'credit' => $s->fee],
                 ], $userId);
@@ -66,7 +67,7 @@ class DocumentServiceService
         return DB::transaction(function () use ($service, $data, $userId) {
             $this->delete($service);
 
-            return $this->create($data, $userId);
+            return $this->create($data + ['cash_account' => $service->cash_account], $userId);
         });
     }
 

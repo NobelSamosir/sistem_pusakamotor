@@ -113,6 +113,7 @@ class SupplyController extends Controller
             'description' => ['nullable', 'string', 'max:255'],
             'vendor' => ['nullable', 'string', 'max:100'],
             'amount' => ['required', 'numeric', 'gt:0'],
+            'cash_account' => ['nullable', 'string', 'max:4'],
         ]);
     }
 
