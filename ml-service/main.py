@@ -24,6 +24,7 @@ MODEL_PATH = MODELS_DIR / "xgb_skenario_b.joblib"
 
 BATAS_HARGA_TINGGI = 50_000_000
 BATAS_HARGA_RENDAH = 10_000_000
+TAHUN_DATA_LATIH = 2011  # motor paling tua di data latih
 
 if not META_PATH.exists() or not ((PRE_PATH.exists() and BOOSTER_PATH.exists()) or MODEL_PATH.exists()):
     raise RuntimeError(
@@ -114,6 +115,9 @@ def predict(motor: Motor):
         if kolom in CATS and str(data[kolom]) not in CATS[kolom]:
             peringatan.append({"kode": f"kategori_baru:{kolom}",
                                "pesan": f"{kolom} '{data[kolom]}' tidak ada di data latih, hasil sebaiknya dicek manual"})
+    if data["year"] < TAHUN_DATA_LATIH:
+        peringatan.append({"kode": "kategori_baru:year",
+                           "pesan": "Motor ini lebih tua dari motor yang dipelajari model, hasil sebaiknya dicek manual"})
     if prediksi > BATAS_HARGA_TINGGI:
         peringatan.append({"kode": "segmen_harga_tinggi",
                            "pesan": "Prediksi di atas Rp50 juta, range kurang andal, bandingkan dengan harga pasar manual"})

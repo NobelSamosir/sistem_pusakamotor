@@ -293,6 +293,8 @@ class UjiLengkap extends Command
             $cek('DSS: prediksi 45 jt (di bawah 50 jt) tetap otomatis', var_export(DssRules::needsManualCheck([], '45000000', DssRules::MANUAL_CHECK_ABOVE), true), 'false');
             $cek('DSS: merek/model baru tetap cek manual walau di bawah batas', var_export(DssRules::needsManualCheck([['kode' => 'kategori_baru:model']], '10000000', DssRules::MANUAL_CHECK_ABOVE), true), 'true');
 
+            $cek('DSS: motor lebih tua dari data latih perlu cek manual', var_export(DssRules::needsManualCheck([['kode' => 'kategori_baru:year']], '5000000', DssRules::MANUAL_CHECK_ABOVE), true), 'true');
+
             // Profil showroom
             Setting::put('showroom_address', 'Jl. Uji No. 1');
             Setting::put('showroom_phone', '0812-0000-0000');
